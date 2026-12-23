@@ -73,12 +73,14 @@ function serviceWorker(all) {
     writeFileSync(path.join(dist, 'sw.js'), text);
 }
 
+// toolchain/ is in the main one of a checkout's worktrees
+export const toolchainOf = (dir) => path.join(path.dirname(git(dir, 'rev-parse', '--path-format=absolute', '--git-common-dir')), 'toolchain');
+
 export async function build(checkouts) {
-    const main = path.dirname(git(checkouts.plus, 'rev-parse', '--path-format=absolute', '--git-common-dir')); // of the worktrees
     const all = programs(checkouts);
-    licences(checkouts.plus, path.join(main, 'toolchain'));
+    licences(checkouts.plus, toolchainOf(checkouts.plus));
     process.env.SITE_BUILD = [new Date().toISOString().slice(0, 10),
-        ...Object.entries(checkouts).map(([v, dir]) => `${v} ${git(dir, 'describe', '--always', '--dirty', '--exclude=*')}`)].join(' · ');
+        ...Object.entries({ ...checkouts, site }).map(([v, dir]) => `${v} ${git(dir, 'describe', '--always', '--dirty', '--exclude=*')}`)].join(' · ');
     const vite = await import('vite');
     await vite.build({ root: site, configFile: path.join(site, 'vite.config.js'), logLevel: 'warn' });
     serviceWorker(all);

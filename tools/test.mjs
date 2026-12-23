@@ -1,17 +1,17 @@
 // `node site.mjs test`: dist/ and game/ in headless Chrome, with the site and the room service in Cloudflare's local runtime.
-// The game itself is compared with the native build elsewhere: tools/web_replay.py --site.
-import { spawn, execFileSync } from 'node:child_process';
+// The game itself is compared with the native build elsewhere: racers2-plus's tools/web_replay.py --site.
+import { spawn } from 'node:child_process';
 import { appendFileSync, copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { toolchainOf } from './build.mjs';
 import { made } from './saves_test.mjs';
 
 const site = path.dirname(import.meta.dirname);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const list = JSON.parse(readFileSync(path.join(site, 'game/game.json'), 'utf8'));
-const chrome = process.env.LR2_BROWSER || path.join(path.dirname(execFileSync('git', ['-C', site, 'rev-parse',
-    '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim()), 'toolchain/chrome/chrome');
+let chrome = process.env.LR2_BROWSER;
 
 const freePort = () => new Promise((done) => {
     const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(String(port))); });
@@ -29,7 +29,7 @@ export class Browser {
         b.profile = mkdtempSync(path.join(tmpdir(), 'goldenbrick-'));
         b.process = spawn(chrome, [`--user-data-dir=${b.profile}`, '--remote-debugging-port=0', '--no-first-run', '--headless=new',
             '--window-size=1000,640', '--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=swiftshader',
-            '--use-vulkan=swiftshader', '--enable-unsafe-swiftshader', 'about:blank'], { stdio: 'ignore' }); // tools/web_browser.mjs
+            '--use-vulkan=swiftshader', '--enable-unsafe-swiftshader', 'about:blank'], { stdio: 'ignore' }); // as racers2-plus's tools/web_browser.mjs
         let page;
         for (let i = 0; !page; i++) {
             await sleep(300);
@@ -449,7 +449,8 @@ async function offline(b, { home, stopServers }) {
     }
 }
 
-export async function test(startLocal, only) {
+export async function test(startLocal, only, plus) {
+    chrome ||= path.join(toolchainOf(plus), 'chrome/chrome');
     const port = await freePort(), rooms = await freePort(), home = `http://127.0.0.1:${port}/`;
     const servers = startLocal(port, rooms, 'ignore');
     const stopServers = async () => {

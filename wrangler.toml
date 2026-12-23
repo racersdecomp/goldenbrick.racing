@@ -13,7 +13,7 @@ binding = "ASSETS"
 run_worker_first = ["/data/*", "/config.json"]
 
 [vars]
-# The room service (../rooms). The page asks for it at every start: change it here and deploy, or in the dashboard (Workers >
+# The room service (rooms/ of racers2-plus). The page asks for it at every start: change it here and deploy, or in the dashboard (Workers >
 # goldenbrick > Settings > Variables); the game is not built again. Empty: ONLINE says it is not set up.
 ROOMS = "wss://rooms.goldenbrick.racing"
 

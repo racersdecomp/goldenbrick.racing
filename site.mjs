@@ -3,13 +3,14 @@
 //
 //   node site.mjs pack --game DIR      the installed game's folder -> game/ (compressed; never in git)
 //   node site.mjs build [--classic DIR] [--plus DIR] [--no-compile]
-//                                      both web builds (racers2-portable's checkout beside this one, and this one), then dist/
+//                                      both web builds (the checkouts racers2-portable and racers2-plus beside this one), then dist/
 //   node site.mjs local [--port 8788] [--rooms-port 8787]
 //                                      all of it on this computer, in Cloudflare's own runtime: no account, nothing leaves the machine
 //   node site.mjs test [NAME]          the bucket's bookkeeping (tools/bucket_test.mjs), then dist/ and game/ in headless Chrome
 //                                      (tools/test.mjs; several names with commas). NAME bucket or saves (tools/saves_test.mjs): that alone, without either
 //   node site.mjs deploy [--only game,rooms,site]     to Cloudflare; can be run again after a failure
 //   node site.mjs game-back | game-forward [--local]  the previous game files live, or the newest again (tools/bucket.mjs)
+//   --plus DIR also says where the room service (rooms/) and the test's Chrome are, for local, test and deploy
 //   node site.mjs check [https://goldenbrick.racing]  what is up there answers as it should
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -17,13 +18,13 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { publish, runWrangler, turn, wranglerStore } from './tools/bucket.mjs';
 
-const site = import.meta.dirname, repo = path.dirname(site);
+const site = import.meta.dirname, beside = path.dirname(site);
 const DOMAIN = 'https://goldenbrick.racing', BUCKET = 'goldenbrick-game';
 const { values: opt, positionals: [command, target] } = parseArgs({
     allowPositionals: true,
     options: {
-        game: { type: 'string' }, classic: { type: 'string', default: path.join(repo, '../racers2-portable') },
-        plus: { type: 'string', default: repo }, 'no-compile': { type: 'boolean' }, port: { type: 'string', default: '8788' },
+        game: { type: 'string' }, classic: { type: 'string', default: path.join(beside, 'racers2-portable') },
+        plus: { type: 'string', default: path.join(beside, 'racers2-plus') }, 'no-compile': { type: 'boolean' }, port: { type: 'string', default: '8788' },
         'rooms-port': { type: 'string', default: '8787' }, only: { type: 'string', default: 'game,rooms,site' },
         local: { type: 'boolean' }, 'persist-to': { type: 'string' },
     },
@@ -68,14 +69,22 @@ function haveBuild() {
     if (!existsSync(path.join(site, 'dist/sw.js'))) die('no site yet: node site.mjs build');
 }
 
+// The room service's settings, in racers2-plus
+function rooms() {
+    const file = path.resolve(opt.plus, 'rooms/wrangler.toml');
+    if (!existsSync(file)) die(`${file} is missing: racers2-plus belongs beside this checkout (or --plus DIR)`);
+    return file;
+}
+
 export function startLocal(port, roomsPort, output = 'inherit') {
     haveBuild();
+    const service = rooms();
     upload(['--local']);
     const run = (...args) => spawn(process.execPath, [WRANGLER, 'dev', '--ip', '127.0.0.1', '--show-interactive-dev-session=false', ...args],
         { cwd: site, env: quiet, stdio: ['ignore', output, output] });
     return [
         run('--port', port, '--inspector-port', '0', '--var', `ROOMS:ws://127.0.0.1:${roomsPort}`),
-        run('--config', path.join(repo, 'rooms/wrangler.toml'), '--port', roomsPort, '--inspector-port', '0', '--persist-to', path.join(site, '.wrangler/rooms')),
+        run('--config', service, '--port', roomsPort, '--inspector-port', '0', '--persist-to', path.join(site, '.wrangler/rooms')),
     ];
 }
 
@@ -84,12 +93,13 @@ function deploy() {
     if (only.some((o) => !['game', 'rooms', 'site'].includes(o))) die('--only takes game, rooms, site');
     if (only.includes('site')) haveBuild();
     if (only.includes('game')) haveList();
+    const service = only.includes('rooms') && rooms();
     loggedIn();
     if (only.includes('game')) {
         if (wrangler(['r2', 'bucket', 'info', BUCKET]).status) must(['r2', 'bucket', 'create', BUCKET], 'making the bucket (is R2 switched on? README.md, step 1)');
         upload(['--remote']);
     }
-    if (only.includes('rooms')) must(['deploy', '--config', path.join(repo, 'rooms/wrangler.toml')], 'the room service');
+    if (only.includes('rooms')) must(['deploy', '--config', service], 'the room service');
     if (only.includes('site')) must(['deploy'], 'the site');
     console.log(`\nDone. A new domain takes some minutes to answer; then: node site.mjs check ${DOMAIN}`);
 }
@@ -123,7 +133,7 @@ const main = {
             await (await import('./tools/saves_test.mjs')).test();
             if (target) return;
         }
-        await (await import('./tools/test.mjs')).test(startLocal, target);
+        await (await import('./tools/test.mjs')).test(startLocal, target, path.resolve(opt.plus));
     },
     deploy,
     'game-back': () => goto(true),

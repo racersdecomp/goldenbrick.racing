@@ -1,15 +1,40 @@
 # goldenbrick.racing
 
-The site that runs the game in a browser: **Classic** ([racers2-portable](https://github.com/racersdecomp/racers2-portable)) and
-**Plus** (this repository), with one download of the game's files between them. After
+The site https://goldenbrick.racing runs LEGO Racers 2 (Attention To Detail, 2001) in a browser: **Classic**
+([racers2-portable](https://github.com/racersdecomp/racers2-portable)) and **Plus**
+([racers2-plus](https://github.com/racersdecomp/racers2-plus)), with one download of the game's files between them. This repository has the
+pages, the Cloudflare Worker that serves them and the tools to build, test and deploy it. The game's source is in those two, and the room service for online races in
+racers2-plus's `rooms/`. An unofficial fan project. No game files are in here: you need your own copy of the game.
+
+After
 [warp.parts](https://github.com/isledecomp/warp.parts) by isledecomp (MIT, commit `6994d32b7f8b`): its page structure, bricks and
 styles were the start of this one. The site's own code is MIT as well ([LICENSE](LICENSE)); the game's program is LGPL.
 
-**On Cloudflare since 2026-12-23.**
+**On Cloudflare since 2026-12-23.** Until that day this was `site/` in racers2-plus; its history came along, and commit numbers of racers2-plus in old messages are that repository's.
+
+## From a fresh clone
+
+On Linux, with git, Python 3, CMake and Ninja. The three checkouts belong beside each other:
+
+```
+git clone https://github.com/racersdecomp/racers2-portable.git
+git clone https://github.com/racersdecomp/racers2-plus.git
+git clone https://github.com/racersdecomp/goldenbrick.racing.git
+(cd racers2-portable && python3 -I tools/fetch_portable_toolchain.py --web)     # Emscripten, SDL, Node.js, Chrome for the tests
+(cd racers2-plus && python3 -I tools/fetch_portable_toolchain.py --web)
+export PATH=$PWD/racers2-plus/toolchain/node/bin:$PATH                         # or a Node.js of your own, 22.12 or newer
+cd goldenbrick.racing
+npm ci
+node site.mjs pack --game "/path/of/the/installed/game"
+node site.mjs build
+node site.mjs local                                                            # http://127.0.0.1:8788/
+```
+
+Elsewhere: `build --classic DIR --plus DIR`, and `--plus DIR` for `local`, `test` and `deploy` too (the room service and the test's Chrome are there). `LR2_BROWSER`: another Chrome.
 
 ## Putting it on Cloudflare
 
-Needed: the Cloudflare account that has the domain `goldenbrick.racing`, this checkout and racers2-portable's beside it, and Node.js 22.12 or newer.
+Needed: the Cloudflare account that has the domain `goldenbrick.racing`, and the three checkouts and Node.js as above.
 
 **1. In the dashboard** (dash.cloudflare.com), by hand:
 
@@ -17,7 +42,7 @@ Needed: the Cloudflare account that has the domain `goldenbrick.racing`, this ch
 - **goldenbrick.racing > DNS > Records**: delete any record for `goldenbrick.racing` itself and for `rooms`. The deployment makes its own and
   stops if a CNAME is in the way. Leave mail records (MX, TXT) alone.
 
-**2. Once on this computer**, in `site/`:
+**2. Once on this computer**, in this checkout:
 
 ```
 npm ci
@@ -32,7 +57,7 @@ node site.mjs build                                          # both web builds, 
 node site.mjs test                                           # optional: a minute and a half, headless Chrome
 ```
 
-`pack` takes only the files the game reads (no saves, no programs) and writes `site/game/`, which git ignores: 8 parts for the
+`pack` takes only the files the game reads (no saves, no programs) and writes `game/`, which git ignores: 8 parts for the
 start (187 MB) and 7 movies (155 MB), compressed with brotli. **It must never be committed.**
 
 **4. Up**:
@@ -60,20 +85,20 @@ Then play: both versions in Chrome, and a room between two computers on differen
   security policy blocks them, and they would show as errors.
 - Under **R2 > goldenbrick-game > Settings**, leave *Public access* off: the files are given out by the site alone.
 
-**Before telling people**: racers2-portable and racers2-plus must be public by then. The LGPL asks for the source of what is given out, and the site's
-"Licences and source" page links to both.
+racers2-portable and racers2-plus must be public as long as the site is. The LGPL asks for the source of what is given out, and the site's
+"Licences and source" page links to both and to this repository.
 
-Desktop games use the same rooms: `wss://rooms.goldenbrick.racing` is built in ([rooms/README.md](../rooms/README.md)).
+Desktop games use the same rooms: `wss://rooms.goldenbrick.racing` is built in ([rooms/README.md](https://github.com/racersdecomp/racers2-plus/blob/main/rooms/README.md)).
 
 ## Later
 
 | What | How |
 | --- | --- |
-| A new version of the game or the site | `node site.mjs build`, `node site.mjs deploy --only site`. Players are asked to load it. |
+| A new version of the game or the site | `git pull` in all three checkouts, `node site.mjs build`, `node site.mjs deploy --only site`. Players are asked to load it. |
 | The room service at another address | `ROOMS` in `wrangler.toml` and `deploy --only site`, or the variable in the dashboard (the next deploy puts the file's value back). The game is not built again. |
 | The room service off | `ROOMS = ""`: ONLINE says it is not set up |
 | Other game files | `pack`, `deploy --only game`. The bucket keeps them and the ones before; older ones are deleted ("Going back"). |
-| Down | `npx wrangler delete`, `npx wrangler delete --config ../rooms/wrangler.toml`, the bucket in the dashboard |
+| Down | `npx wrangler delete`, `npx wrangler delete --config ../racers2-plus/rooms/wrangler.toml`, the bucket in the dashboard |
 | Cost | Files of `dist/` are free. The Worker answers `/config.json` and `/data/`: some 10 requests for a first visit, 2 for later ones, of 100,000 a day in the free plan (from Cloudflare's documentation). R2 does not charge for traffic. |
 
 ## Going back
@@ -104,7 +129,7 @@ node site.mjs check
 ```
 npx wrangler deployments list               # the version IDs
 npx wrangler rollback [version-id]          # without one: the version before
-npx wrangler rollback --config ../rooms/wrangler.toml [version-id]
+npx wrangler rollback --config ../racers2-plus/rooms/wrangler.toml [version-id]
 ```
 
 A rollback brings back that version's code, pages and programs, and its settings (`ROOMS`). It does **not** bring back what is in R2 (the game files: see above)
@@ -117,14 +142,14 @@ site are offered the other one as an update.
 `?args=/a,b` and `?env=NAME=value` for the game, and `stay` to keep the page when the game ends. `?asyncify` and `?perf` work everywhere.
 
 **It stutters or the sound is bad on somebody's computer**: they open https://goldenbrick.racing/?perf, play for a minute, press F12 > Console and type
-`copy(lr2Perf.report())`: the numbers are then on their clipboard ([WEB.md](../WEB.md) "Measuring").
+`copy(lr2Perf.report())`: the numbers are then on their clipboard ([WEB.md](https://github.com/racersdecomp/racers2-plus/blob/main/WEB.md) "Measuring").
 
 - `node site.mjs test bucket`: what the bucket keeps and deletes, with made-up game files, broken off at every step; a minute, no `dist/` or `game/` needed.
 - `node site.mjs test saves`: the save format, the move out of the old databases and the backups; a few seconds, nothing else needed.
   `LR2_SAVES=FOLDER` adds saves that the game made.
 - `node site.mjs test [classic|plus|fullscreen|asyncify|online|migrate|backup|shared|offline]` (several with commas; without a name: the above and all of these): first and second visit, saves, movies on demand, picture sizes, the crash page, a race through a
   room, offline with the servers gone, an update, and of the saves: the move, the Saves page, and an adventure begun in Plus, edited, and continued in Classic.
-- `python3 tools/web_replay.py race --plus --site plus --port 8788` (and `--site classic --native-of ../racers2-portable`): the site's game against the
+- In racers2-plus, with `local` running: `python3 tools/web_replay.py race --plus --site plus --port 8788` (and `--site classic --native-of ../racers2-portable`): the site's game against the
   native Linux build, every frame.
 
 ## How it works
@@ -132,7 +157,7 @@ site are offered the other one as an update.
 - **`worker/index.js`** gives out the game files from R2 (`/data/`) and the settings that may change (`/config.json`). Everything else is static.
 - **Game files** (`tools/pack.mjs`, `src/core/files.js`): one stream of all files but the movies, cut into parts of 32 MB, so that a broken download goes on
   where it was. Parts are named after the SHA-256 of their contents, which the page checks, and kept in the browser's cache storage.
-- **Movies** come when the game opens them (`Module.bringMovie`, [WEB.md](../WEB.md)); while one of the three at the start plays, the next is fetched.
+- **Movies** come when the game opens them (`Module.bringMovie`, [WEB.md](https://github.com/racersdecomp/racers2-plus/blob/main/WEB.md)); while one of the three at the start plays, the next is fetched.
 - **Saves**: [below](#saves). They belong to the address, so the site has only one (no `www`).
 - **Picture**: Plus follows the window. Otherwise the picture's size is fixed at the start and the page scales it (`plan` in `src/core/config.js`).
 - **Offline** (`src-sw/sw.js`, `src/core/offline.js`): the service worker keeps the pages; programs are kept once used, all with "Download everything".
