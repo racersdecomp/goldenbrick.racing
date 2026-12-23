@@ -1,0 +1,26 @@
+# The site on Cloudflare: README.md says how. `node site.mjs deploy` puts it there.
+name = "goldenbrick"
+main = "worker/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = false # only the domain below: saves belong to an address
+preview_urls = false
+routes = [{ pattern = "goldenbrick.racing", custom_domain = true }]
+
+[assets]
+directory = "dist"
+binding = "ASSETS"
+# Everything else is a file of dist/, with the headers of public/_headers, and costs no Worker request.
+run_worker_first = ["/data/*", "/config.json"]
+
+[vars]
+# The room service (../rooms). The page asks for it at every start: change it here and deploy, or in the dashboard (Workers >
+# goldenbrick > Settings > Variables); the game is not built again. Empty: ONLINE says it is not set up.
+ROOMS = "wss://rooms.goldenbrick.racing"
+
+[[r2_buckets]]
+binding = "GAME"
+bucket_name = "goldenbrick-game"
+
+[observability.logs]
+enabled = true
+invocation_logs = false # they would carry the players' addresses

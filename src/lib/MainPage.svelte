@@ -1,0 +1,44 @@
+<script>
+    import { onMount } from 'svelte';
+    import { game } from '../stores.js';
+    import { launch, whyNot } from '../core/launch.js';
+    import { navigateTo } from '../core/navigation.js';
+    import Button from './Button.svelte';
+
+    let problem = $state('');
+    onMount(async () => { problem = await whyNot(); });
+</script>
+
+<header>
+    <img src="/brick.svg" alt="" width="150" height="150">
+    <h1>Golden Brick Racing</h1>
+    <p>LEGO® Racers 2, in your browser</p>
+</header>
+
+{#if problem || $game.note}<p class="problem" role="alert">{problem || $game.note}</p>{/if}
+
+<div class="versions">
+    <Button label="Run Classic" note="The game as it was in 2001" disabled={!!problem} onclick={() => launch('classic')} />
+    <Button label="Run Plus" color="red" note="Wide screen, online races, new vehicles and a tour" disabled={!!problem} onclick={() => launch('plus')} />
+</div>
+<div class="pages">
+    <Button label="Configuration" color="blue" onclick={() => navigateTo('configure')} />
+    <Button label="Read Me" color="green" onclick={() => navigateTo('read-me')} />
+</div>
+
+<style>
+    header { text-align: center; }
+    header img { width: min(150px, 34vw); height: auto; filter: drop-shadow(0 14px 30px rgba(255, 190, 20, 0.25)); }
+    h1 {
+        margin: 0;
+        font-size: clamp(2rem, 7vw, 3.6rem);
+        font-weight: 900;
+        letter-spacing: -0.02em;
+        background: linear-gradient(180deg, #ffe88f, #f2ae0c);
+        background-clip: text;
+        color: transparent;
+    }
+    header p { margin: 6px 0 0; color: var(--text-2); font-size: 1.1rem; }
+    .versions, .pages { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; width: min(600px, 100%); }
+    .problem { max-width: 600px; margin: 0; padding: 12px 16px; border: 1px solid #ff8a7a; border-radius: 8px; color: #ffb3a8; }
+</style>

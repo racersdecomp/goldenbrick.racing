@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+<defs><linearGradient id="t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe68a"/><stop offset="1" stop-color="#f6bd16"/></linearGradient>
+<linearGradient id="s" x1="0" x2="1"><stop offset="0" stop-color="#ffdf6b"/><stop offset="1" stop-color="#c98a06"/></linearGradient></defs>
+<path fill="#e3a50c" d="M19.0 74.0L64.0 100.0L64.0 66.0L19.0 40.0Z"/>
+<path fill="#b97a04" d="M109.0 74.0L64.0 100.0L64.0 66.0L109.0 40.0Z"/>
+<path fill="url(#t)" d="M64.0 14.0L109.0 40.0L64.0 66.0L19.0 40.0Z"/>
+<path fill="url(#s)" d="M54.0 20.0V27.0A10.0 5.8 0 0 0 74.0 27.0V20.0Z"/><ellipse cx="64.0" cy="20.0" rx="10.0" ry="5.8" fill="#ffe99a"/>
+<path fill="url(#s)" d="M76.5 33.0V40.0A10.0 5.8 0 0 0 96.5 40.0V33.0Z"/><ellipse cx="86.5" cy="33.0" rx="10.0" ry="5.8" fill="#ffe99a"/>
+<path fill="url(#s)" d="M31.5 33.0V40.0A10.0 5.8 0 0 0 51.5 40.0V33.0Z"/><ellipse cx="41.5" cy="33.0" rx="10.0" ry="5.8" fill="#ffe99a"/>
+<path fill="url(#s)" d="M54.0 46.0V53.0A10.0 5.8 0 0 0 74.0 53.0V46.0Z"/><ellipse cx="64.0" cy="46.0" rx="10.0" ry="5.8" fill="#ffe99a"/>
+</svg>

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.wrangler/
+# the packed game files (site.mjs pack): never in git
+/game/
+# made by site.mjs build
+/public/play/
+/src/programs.json
+/public/licences.txt
