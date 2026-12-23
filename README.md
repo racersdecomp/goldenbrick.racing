@@ -5,7 +5,7 @@ The site that runs the game in a browser: **Classic** ([racers2-portable](https:
 [warp.parts](https://github.com/isledecomp/warp.parts) by isledecomp (MIT, commit `6994d32b7f8b`): its page structure, bricks and
 styles were the start of this one. The site's own code is MIT as well ([LICENSE](LICENSE)); the game's program is LGPL.
 
-**Nothing is on Cloudflare yet (2026-12-22).** All of it was run in Cloudflare's own runtime on a developer's computer.
+**On Cloudflare since 2026-12-23.**
 
 ## Putting it on Cloudflare
 
@@ -41,7 +41,7 @@ start (187 MB) and 7 movies (155 MB), compressed with brotli. **It must never be
 node site.mjs deploy
 ```
 
-It makes the R2 bucket `goldenbrick-game`, uploads the game files (342 MB), and deploys the room service (`rooms.goldenbrick.racing`)
+It makes the R2 bucket `goldenbrick-game`, uploads the game files it does not have yet (342 MB the first time), and deploys the room service (`rooms.goldenbrick.racing`)
 and the site (`goldenbrick.racing`) with their DNS records and certificates. If something fails, put it right and run it again.
 `--only game`, `--only rooms`, `--only site` do one part.
 
@@ -72,9 +72,44 @@ Desktop games use the same rooms: `wss://rooms.goldenbrick.racing` is built in (
 | A new version of the game or the site | `node site.mjs build`, `node site.mjs deploy --only site`. Players are asked to load it. |
 | The room service at another address | `ROOMS` in `wrangler.toml` and `deploy --only site`, or the variable in the dashboard (the next deploy puts the file's value back). The game is not built again. |
 | The room service off | `ROOMS = ""`: ONLINE says it is not set up |
-| Other game files | `pack`, `deploy --only game`. Old parts stay in the bucket; delete them in the dashboard. |
+| Other game files | `pack`, `deploy --only game`. The bucket keeps them and the ones before; older ones are deleted ("Going back"). |
 | Down | `npx wrangler delete`, `npx wrangler delete --config ../rooms/wrangler.toml`, the bucket in the dashboard |
 | Cost | Files of `dist/` are free. The Worker answers `/config.json` and `/data/`: some 10 requests for a first visit, 2 for later ones, of 100,000 a day in the free plan (from Cloudflare's documentation). R2 does not charge for traffic. |
+
+## Going back
+
+**Game files.** After a deploy that brought new ones, the bucket holds two sets: the live one and the one before. Older parts are deleted by the deploy itself,
+except those that one of the two sets still uses. Up to a third set is there while an upload runs.
+
+```
+node site.mjs game-back          # the previous game files are live
+node site.mjs game-forward       # the newest ones again
+node site.mjs check
+```
+
+- Nothing is uploaded or lost by either; running one a second time changes nothing.
+- After `game-back`, `deploy` with the same `game/` leaves the previous files live (it says so), so deploying the site does not undo the step back. Deploying
+  *other* files replaces the bad set: the one that was live stays as the previous one.
+- Deploying the files that are live already changes nothing, and the previous set stays.
+- A deploy, `game-back` or `game-forward` that fails or is broken off can be run again. The live list never names a part that is not there.
+- Run one at a time: nothing guards against two at once.
+- A page that was opened two deploys ago may miss a movie; loading it again helps.
+- The bucket records what it holds in `game.kept.json`, which the site does not give out (`tools/bucket.mjs`). wrangler cannot list a bucket, so leave that
+  object, and do not upload parts by hand: the deploy would not know of them.
+
+`--local` does the same to the bucket of `node site.mjs local`.
+
+**The site and the room service** (not yet tried: it needs the account). Cloudflare keeps earlier versions of a Worker:
+
+```
+npx wrangler deployments list               # the version IDs
+npx wrangler rollback [version-id]          # without one: the version before
+npx wrangler rollback --config ../rooms/wrangler.toml [version-id]
+```
+
+A rollback brings back that version's code, pages and programs, and its settings (`ROOMS`). It does **not** bring back what is in R2 (the game files: see above)
+or in Durable Objects (the rooms), and it changes nothing in git or `dist/`: the next `deploy` puts up what is on this computer again. Players who have the newer
+site are offered the other one as an update.
 
 ## On this computer
 
@@ -84,7 +119,8 @@ Desktop games use the same rooms: `wss://rooms.goldenbrick.racing` is built in (
 **It stutters or the sound is bad on somebody's computer**: they open https://goldenbrick.racing/?perf, play for a minute, press F12 > Console and type
 `copy(lr2Perf.report())`: the numbers are then on their clipboard ([WEB.md](../WEB.md) "Measuring").
 
-- `node site.mjs test [classic|plus|fullscreen|asyncify|online|offline]`: first and second visit, saves, movies on demand, picture sizes, the crash page, a race through a
+- `node site.mjs test bucket`: what the bucket keeps and deletes, with made-up game files, broken off at every step; a minute, no `dist/` or `game/` needed.
+- `node site.mjs test [classic|plus|fullscreen|asyncify|online|offline]` (without a name: the above and all of these): first and second visit, saves, movies on demand, picture sizes, the crash page, a race through a
   room, offline with the servers gone, an update.
 - `python3 tools/web_replay.py race --plus --site plus --port 8788` (and `--site classic --native-of ../racers2-portable`): the site's game against the
   native Linux build, every frame.

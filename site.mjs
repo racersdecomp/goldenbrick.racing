@@ -6,13 +6,16 @@
 //                                      both web builds (racers2-portable's checkout beside this one, and this one), then dist/
 //   node site.mjs local [--port 8788] [--rooms-port 8787]
 //                                      all of it on this computer, in Cloudflare's own runtime: no account, nothing leaves the machine
-//   node site.mjs test [NAME]          dist/ and game/ in headless Chrome (tools/test.mjs)
+//   node site.mjs test [NAME]          the bucket's bookkeeping (tools/bucket_test.mjs), then dist/ and game/ in headless Chrome
+//                                      (tools/test.mjs). NAME bucket: the first alone, which needs neither
 //   node site.mjs deploy [--only game,rooms,site]     to Cloudflare; can be run again after a failure
+//   node site.mjs game-back | game-forward [--local]  the previous game files live, or the newest again (tools/bucket.mjs)
 //   node site.mjs check [https://goldenbrick.racing]  what is up there answers as it should
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { publish, runWrangler, turn, wranglerStore } from './tools/bucket.mjs';
 
 const site = import.meta.dirname, repo = path.dirname(site);
 const DOMAIN = 'https://goldenbrick.racing', BUCKET = 'goldenbrick-game';
@@ -22,6 +25,7 @@ const { values: opt, positionals: [command, target] } = parseArgs({
         game: { type: 'string' }, classic: { type: 'string', default: path.join(repo, '../racers2-portable') },
         plus: { type: 'string', default: repo }, 'no-compile': { type: 'boolean' }, port: { type: 'string', default: '8788' },
         'rooms-port': { type: 'string', default: '8787' }, only: { type: 'string', default: 'game,rooms,site' },
+        local: { type: 'boolean' }, 'persist-to': { type: 'string' },
     },
 });
 
@@ -33,34 +37,31 @@ const die = (text) => {
 // Cloudflare's program, the version package-lock.json pins. No usage reports.
 const WRANGLER = path.join(site, 'node_modules/wrangler/bin/wrangler.js');
 const quiet = { ...process.env, WRANGLER_SEND_METRICS: 'false', WRANGLER_HIDE_BANNER: 'true', CLOUDFLARE_CF_FETCH_ENABLED: 'false' };
-const wrangler = (args, more = {}) => spawnSync(process.execPath, [WRANGLER, ...args], { cwd: site, env: quiet, encoding: 'utf8', ...more });
+const wrangler = runWrangler(WRANGLER, site, quiet);
 function must(args, what) {
     if (wrangler(args, { stdio: 'inherit' }).status) die(`${what} failed (above). Put it right and run this again.`);
 }
 
-const readList = () => {
-    const file = path.join(site, 'game/game.json');
-    if (!existsSync(file)) die('no game files yet: node site.mjs pack --game DIR');
-    return JSON.parse(readFileSync(file, 'utf8'));
-};
-const partsOf = (list) => [...list.parts, ...list.movies];
+function haveList() {
+    if (!existsSync(path.join(site, 'game/game.json'))) die('no game files yet: node site.mjs pack --game DIR');
+}
 
-// Into the bucket (its own copy of the list says what it has): the parts it does not have, then the list, so that a list never names what is not there.
+// Into the bucket: tools/bucket.mjs
 function upload(where) {
-    const list = readList();
-    const there = wrangler(['r2', 'object', 'get', `${BUCKET}/game.json`, '--pipe', ...where]);
-    let have = new Set();
-    try {
-        have = new Set(partsOf(JSON.parse(there.stdout)).map((p) => p.name));
-    } catch {
-        // empty
-    }
-    const parts = partsOf(list).filter((p) => !have.has(p.name));
-    parts.forEach((p, i) => {
-        console.log(`game files: ${i + 1} of ${parts.length}, ${(p.packed / 1e6).toFixed(1)} MB`);
-        must(['r2', 'object', 'put', `${BUCKET}/${p.name}.br`, '--file', `game/${p.name}.br`, '--content-type', 'application/octet-stream', ...where], 'the upload');
-    });
-    must(['r2', 'object', 'put', `${BUCKET}/game.json`, '--file', 'game/game.json', '--content-type', 'application/json', ...where], 'the upload');
+    haveList();
+    publish(wranglerStore(wrangler, BUCKET, where), path.join(site, 'game'));
+}
+
+function loggedIn() {
+    const who = wrangler(['whoami']);
+    if (who.status || /not authenticated|not logged in/i.test(who.stdout + who.stderr)) die('not logged in to Cloudflare: npx wrangler login --device (README.md, step 2)');
+}
+
+function goto(back) {
+    if (opt['persist-to'] && !opt.local) die('--persist-to goes with --local');
+    if (!opt.local) loggedIn();
+    const where = opt.local ? ['--local', ...(opt['persist-to'] ? ['--persist-to', path.resolve(opt['persist-to'])] : [])] : ['--remote'];
+    turn(wranglerStore(wrangler, BUCKET, where), back);
 }
 
 function haveBuild() {
@@ -82,9 +83,8 @@ function deploy() {
     const only = opt.only.split(',');
     if (only.some((o) => !['game', 'rooms', 'site'].includes(o))) die('--only takes game, rooms, site');
     if (only.includes('site')) haveBuild();
-    if (only.includes('game')) readList();
-    const who = wrangler(['whoami']);
-    if (who.status || /not authenticated|not logged in/i.test(who.stdout + who.stderr)) die('not logged in to Cloudflare: npx wrangler login --device (README.md, step 2)');
+    if (only.includes('game')) haveList();
+    loggedIn();
     if (only.includes('game')) {
         if (wrangler(['r2', 'bucket', 'info', BUCKET]).status) must(['r2', 'bucket', 'create', BUCKET], 'making the bucket (is R2 switched on? README.md, step 1)');
         upload(['--remote']);
@@ -115,14 +115,24 @@ const main = {
         process.on('SIGINT', () => running.forEach((q) => q.kill()));
     },
     async test() {
+        if (!target || target === 'bucket') {
+            await (await import('./tools/bucket_test.mjs')).test(WRANGLER);
+            if (target) return;
+        }
         await (await import('./tools/test.mjs')).test(startLocal, target);
     },
     deploy,
+    'game-back': () => goto(true),
+    'game-forward': () => goto(false),
     async check() {
         await (await import('./tools/check.mjs')).check(target || DOMAIN);
     },
 };
 if (import.meta.main ?? process.argv[1] === import.meta.filename) {
     if (!main[command]) die(`site.mjs ${Object.keys(main).join(' | ')} (the head of the file says more)`);
-    await Promise.resolve(main[command]()).catch((e) => die(e.message));
+    try {
+        await main[command]();
+    } catch (e) {
+        die(e.message);
+    }
 }

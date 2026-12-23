@@ -33,7 +33,8 @@ export async function check(address) {
         say(bytes.length === small.size && createHash('sha256').update(bytes).digest('hex') === small.name, `a part unpacks to what it should be (${bytes.length} bytes)`);
         say(/immutable/.test(r.headers.get('cache-control') ?? ''), 'parts may be kept by the browser');
     }
-    say((await fetch(url('/data/nothing'))).status === 404, 'nothing else can be asked for');
+    const others = await Promise.all(['nothing', 'game.kept.json'].map((key) => fetch(url('/data/' + key))));
+    say(others.every((r) => r.status === 404), 'nothing else can be asked for');
 
     const { rooms } = await (await fetch(url('/config.json'))).json();
     say(/^wss?:\/\//.test(rooms), `the room service's address: ${rooms || 'none'}`);
