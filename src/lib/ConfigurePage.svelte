@@ -47,7 +47,7 @@
     <label class="row"><span>Skip movies<small>The logos at the start and the films between the worlds.</small></span>
         <input type="checkbox" checked={$config.skipMovies} onchange={(e) => change({ skipMovies: e.target.checked })}>
     </label>
-    <label class="row"><span>Full screen<small>When a game starts. Esc also pauses the game: in Chrome and Edge hold it to leave full screen.</small></span>
+    <label class="row"><span>Full screen<small>When a game starts. F11 does the same at any time, and leaves it. Esc also pauses the game: in Chrome and Edge hold it to leave full screen; in Firefox a short press leaves, so use F11 there.</small></span>
         <input type="checkbox" checked={$config.fullscreen} onchange={(e) => change({ fullscreen: e.target.checked })}>
     </label>
 </section>
