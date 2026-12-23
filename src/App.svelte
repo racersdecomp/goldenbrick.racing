@@ -7,6 +7,8 @@
     import ConfigurePage from './lib/ConfigurePage.svelte';
     import ReadMePage from './lib/ReadMePage.svelte';
     import LicencesPage from './lib/LicencesPage.svelte';
+    import SavesPage from './lib/SavesPage.svelte';
+    import EditSavePage from './lib/EditSavePage.svelte';
     import GameView from './lib/GameView.svelte';
     import CrashOverlay from './lib/CrashOverlay.svelte';
     import Notices from './lib/Notices.svelte';
@@ -35,6 +37,10 @@
             <ReadMePage />
         {:else if $currentPage === 'licences'}
             <LicencesPage />
+        {:else if $currentPage === 'saves'}
+            <SavesPage />
+        {:else if $currentPage === 'edit-save'}
+            <EditSavePage />
         {:else}
             <MainPage />
         {/if}

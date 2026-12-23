@@ -127,6 +127,21 @@ export async function readGame(list, put, progress) {
     await tidy(cache, list);
 }
 
+// The files at the start, as far as the first part goes and if it is here: path -> bytes. Nothing is downloaded.
+export async function firstFiles() {
+    const cache = await openCache();
+    const list = await (await cache?.match(LIST))?.json(), part = list && (await cache.match(address(list.parts[0])));
+    if (!part) return null;
+    const bytes = new Uint8Array(await part.arrayBuffer()), found = {};
+    let at = 0;
+    for (const { path, size } of list.files) {
+        if (at >= bytes.length) break;
+        found[path] = bytes.subarray(at, at + size);
+        at += size;
+    }
+    return found;
+}
+
 export async function readMovie(movie, progress) {
     return (await fetchPart(await openCache(), movie, progress)).bytes;
 }

@@ -7,7 +7,7 @@
 //   node site.mjs local [--port 8788] [--rooms-port 8787]
 //                                      all of it on this computer, in Cloudflare's own runtime: no account, nothing leaves the machine
 //   node site.mjs test [NAME]          the bucket's bookkeeping (tools/bucket_test.mjs), then dist/ and game/ in headless Chrome
-//                                      (tools/test.mjs). NAME bucket: the first alone, which needs neither
+//                                      (tools/test.mjs; several names with commas). NAME bucket or saves (tools/saves_test.mjs): that alone, without either
 //   node site.mjs deploy [--only game,rooms,site]     to Cloudflare; can be run again after a failure
 //   node site.mjs game-back | game-forward [--local]  the previous game files live, or the newest again (tools/bucket.mjs)
 //   node site.mjs check [https://goldenbrick.racing]  what is up there answers as it should
@@ -117,6 +117,10 @@ const main = {
     async test() {
         if (!target || target === 'bucket') {
             await (await import('./tools/bucket_test.mjs')).test(WRANGLER);
+            if (target) return;
+        }
+        if (!target || target === 'saves') {
+            await (await import('./tools/saves_test.mjs')).test();
             if (target) return;
         }
         await (await import('./tools/test.mjs')).test(startLocal, target);

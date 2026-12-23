@@ -3,10 +3,16 @@
     import { game } from '../stores.js';
     import { launch, whyNot } from '../core/launch.js';
     import { navigateTo } from '../core/navigation.js';
+    import { overview } from '../saves/overview.js';
     import Button from './Button.svelte';
 
     let problem = $state('');
+    let classic = $state(null); // the save that Classic plays
     onMount(async () => { problem = await whyNot(); });
+    onMount(async () => {
+        const { slots, classicSlot } = await overview();
+        if (slots.some((s) => s.bytes)) classic = slots[classicSlot - 1];
+    });
 </script>
 
 <header>
@@ -24,7 +30,9 @@
 <div class="pages">
     <Button label="Configuration" color="blue" onclick={() => navigateTo('configure')} />
     <Button label="Read Me" color="green" onclick={() => navigateTo('read-me')} />
+    <Button label="Saves" onclick={() => navigateTo('saves')} />
 </div>
+{#if classic}<p class="classic">Classic plays save {classic.slot}: {classic.text}</p>{/if}
 
 <style>
     header { text-align: center; }
@@ -40,5 +48,7 @@
     }
     header p { margin: 6px 0 0; color: var(--text-2); font-size: 1.1rem; }
     .versions, .pages { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; width: min(600px, 100%); }
+    .pages { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+    .classic { margin: 0; color: var(--text-2); font-size: 0.9rem; }
     .problem { max-width: 600px; margin: 0; padding: 12px 16px; border: 1px solid #ff8a7a; border-radius: 8px; color: #ffb3a8; }
 </style>

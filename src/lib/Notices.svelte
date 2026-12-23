@@ -17,6 +17,6 @@
     .notice p { margin: 0 0 10px; }
     button { padding: 8px 16px; font: 700 0.95rem var(--font); background: var(--gold); color: #1a1a1a; border: 0; border-radius: 6px; cursor: pointer; }
     .later { background: #2a2d33; color: var(--text); }
-    .toast { position: fixed; left: 50%; bottom: 20px; z-index: 20; transform: translateX(-50%); padding: 10px 22px; background: var(--panel); border: 1px solid var(--gold); border-radius: 8px; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+    .toast { position: fixed; left: 50%; bottom: 20px; z-index: 60; transform: translateX(-50%); padding: 10px 22px; background: var(--panel); border: 1px solid var(--gold); border-radius: 8px; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
     .shown { opacity: 1; }
 </style>

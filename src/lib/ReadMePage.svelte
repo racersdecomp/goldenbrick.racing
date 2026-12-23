@@ -11,7 +11,7 @@
 
     <h2>Two versions</h2>
     <p><strong>Classic</strong> is the game as it was sold. <strong>Plus</strong> adds to it: any screen shape, races over the internet by room
-        code, a tour, more vehicles, more save slots. They share the game's files; saved games and the settings inside the game are
+        code, a tour, more vehicles, more save slots. They share the game's files and the saved games; the settings inside the game are
         separate.</p>
 
     <h2>What you need</h2>

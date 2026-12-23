@@ -13,6 +13,12 @@ const DEFAULT = {
     fullscreen: false,
 };
 
+const CHOICES = { version: ['classic', 'plus'], aspect: ['auto', '16:9', '16:10', '21:9', '4:3'], fill: ['fit', 'stretch'], height: [0, 480, 720, 1080, 1440, 2160] };
+
+// One from a backup: is it more than what can be chosen here?
+export const invalidConfig = (c) => !c || typeof c !== 'object' || Object.entries(c).some(([key, value]) =>
+    !(key in DEFAULT) || !(CHOICES[key] || [true, false]).includes(value));
+
 export function loadConfig() {
     let stored = {};
     try {

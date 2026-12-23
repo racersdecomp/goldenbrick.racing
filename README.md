@@ -120,8 +120,10 @@ site are offered the other one as an update.
 `copy(lr2Perf.report())`: the numbers are then on their clipboard ([WEB.md](../WEB.md) "Measuring").
 
 - `node site.mjs test bucket`: what the bucket keeps and deletes, with made-up game files, broken off at every step; a minute, no `dist/` or `game/` needed.
-- `node site.mjs test [classic|plus|fullscreen|asyncify|online|offline]` (without a name: the above and all of these): first and second visit, saves, movies on demand, picture sizes, the crash page, a race through a
-  room, offline with the servers gone, an update.
+- `node site.mjs test saves`: the save format, the move out of the old databases and the backups; a few seconds, nothing else needed.
+  `LR2_SAVES=FOLDER` adds saves that the game made.
+- `node site.mjs test [classic|plus|fullscreen|asyncify|online|migrate|backup|shared|offline]` (several with commas; without a name: the above and all of these): first and second visit, saves, movies on demand, picture sizes, the crash page, a race through a
+  room, offline with the servers gone, an update, and of the saves: the move, the Saves page, and an adventure begun in Plus, edited, and continued in Classic.
 - `python3 tools/web_replay.py race --plus --site plus --port 8788` (and `--site classic --native-of ../racers2-portable`): the site's game against the
   native Linux build, every frame.
 
@@ -131,14 +133,43 @@ site are offered the other one as an update.
 - **Game files** (`tools/pack.mjs`, `src/core/files.js`): one stream of all files but the movies, cut into parts of 32 MB, so that a broken download goes on
   where it was. Parts are named after the SHA-256 of their contents, which the page checks, and kept in the browser's cache storage.
 - **Movies** come when the game opens them (`Module.bringMovie`, [WEB.md](../WEB.md)); while one of the three at the start plays, the next is fetched.
-- **Saves**: a database in the browser for each version (`/saves-classic`, `/saves-plus`), written every five seconds and when the page is left. They belong to the
-  address, so the site has only one (no `www`).
+- **Saves**: [below](#saves). They belong to the address, so the site has only one (no `www`).
 - **Picture**: Plus follows the window. Otherwise the picture's size is fixed at the start and the page scales it (`plan` in `src/core/config.js`).
 - **Offline** (`src-sw/sw.js`, `src/core/offline.js`): the service worker keeps the pages; programs are kept once used, all with "Download everything".
 - **Isolation headers** are in `public/_headers` and the Worker. The game has no threads and does not need them yet.
 
+## Saves
+
+Both versions play the same saves (`src/saves/`; database `goldenbrick-saves`, whose layout is at the head of `store.js`). Nothing leaves the browser.
+
+- Plus has all eight slots. **Classic knows one save**: the slot marked "Classic" on the Saves page, the first unless something else is chosen. The game gets it as
+  `GameSave` and it is written back to that slot.
+- Settings stay with their version: `settings.txt`, `plus.cfg`, `Controls.txt`, `LR2.cfg`, screenshots.
+- **One writer at a time** (Web Locks): a game holds `saves` while it runs, the pages take it for each change. Another tab can look and download meanwhile, but not
+  start either version or change a save. The editor also checks that the save is still the one it opened.
+- **Copies** are made before a game starts, and before a save is edited, deleted or replaced ("Earlier copies"; the last 60).
+- **The old databases** (`/saves-classic`, `/saves-plus`) are read at each visit and never written. Plus's slots come first; a Classic save that is different goes
+  into a free slot and Classic goes on with that one; with all eight full it is among the copies. It is one transaction, so it can be broken off or repeated. What
+  changes there later, after a rollback, comes in the same way. **A rolled back site shows the saves as they were before the move**; what was played since is in the
+  new database and is there again with the next update.
+
+**Between web, Linux, Deck, Windows, Classic and Plus** a save is the same file, all 40432 bytes, and either version keeps everything the other wrote. What to know:
+
+- Classic has no autosave and no slots: a new adventure saved there replaces the one in its slot (the page's copy from before the start remains).
+- The buttons are in the save for Classic; Plus has its own in `Controls.txt`. After a save from Plus a gamepad may have to be chosen again in Classic.
+- Volumes, detail, image quality and compression set in Plus come from `plus.cfg` and are written into the save, so Classic then has them too. The editor's
+  "Classic" settings do not change them in Plus.
+- Plus's cheats, alien and tour are in `plus.cfg`, not in the save. The language is in `settings.txt`, and wins over the save's.
+
+"Download everything" is a zip laid out as the desktop game's folder (`~/.local/share/LEGO Media/LEGO Racers 2/`, on Windows `Documents`), with Classic's settings in
+`Classic/` and the page's in `site.json`. It has no screenshots, no "Earlier copies" and no `LR2.cfg`. A single download is always called `GameSave`: the first slot's name.
+
+**The editor** changes only the bits it shows and the two checksums (`format.js`); an unchanged save stays the same byte for byte. Names come from the game files in the
+browser's cache, else plain ones are shown. Winning bricks opens what the game would open. An adventure can only go on in a world that has a car. Not in it: the
+bricks of cars (they can only be removed) and the controls.
+
 ## Not done or not known
 
 - Cloudflare itself, a real graphics card, a visible window, sound by ear, gamepads, Firefox, Safari, phones. No touch controls.
-- Browser saves cannot be copied to another computer yet.
+- The Saves page and the editor: Chrome only.
 - warp.parts' menu music, logo and manual are LEGO Racers 1's and are not used; the brick is our own drawing.

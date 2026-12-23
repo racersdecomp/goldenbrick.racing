@@ -1,8 +1,10 @@
 // Starts a version of the game: its files into the program's file system, its saves from the browser's storage, then its program.
 import { get } from 'svelte/store';
-import { config, game, movie } from '../stores.js';
+import { config, game, movie, toast } from '../stores.js';
 import { fitted, plan, saveConfig } from './config.js';
 import { gameList, readGame, readMovie } from './files.js';
+import { keep } from '../saves/keeper.js';
+import { alone, Busy } from '../saves/store.js';
 import { programFor, suspends } from './programs.js';
 
 const query = new URLSearchParams(location.search);
@@ -33,27 +35,6 @@ export async function whyNot() {
         // as if none
     }
     return 'This browser offers WebGPU, but no graphics card for it: its settings or the graphics driver may have it switched off.';
-}
-
-const save = (FS) => new Promise((done) => FS.syncfs(false, done));
-
-// Each version has a database of its own, named after the folder. SDL's folder for settings and saves leads there.
-async function mountSaves(Module, version) {
-    const FS = Module.FS, folder = `/saves-${version}`;
-    FS.mkdirTree(folder);
-    FS.mount(Module.IDBFS, {}, folder);
-    FS.symlink(folder, '/libsdl');
-    await new Promise((done, failed) => FS.syncfs(true, (error) => (error ? failed(error) : done())));
-    let busy = false;
-    const write = async () => {
-        if (busy) return;
-        busy = true;
-        await save(FS);
-        busy = false;
-    };
-    setInterval(write, 5000);
-    document.addEventListener('visibilitychange', write);
-    addEventListener('pagehide', write);
 }
 
 // The boot videos, in their order: while one plays, the next is fetched.
@@ -136,17 +117,21 @@ export async function launch(version) {
     if (settings.fullscreen) fullscreen(); // now: it has to follow from the player's click
     navigator.storage?.persist?.();
 
-    // Two copies would write over each other's saves.
-    const alone = !navigator.locks || (await new Promise((answer) => {
-        navigator.locks.request(`play-${version}`, { ifAvailable: true }, (lock) => {
-            answer(!!lock);
-            return lock && new Promise(() => {}); // until the page goes
-        });
-    }));
-    if (!alone) return game.set({ state: 'idle', note: 'This version already runs in another tab.' });
+    // Both versions write the same saves: one game at a time. The second lock says which it is.
+    try {
+        await new Promise((go, no) => alone(() => navigator.locks?.request(`play-${version}`, { ifAvailable: true }, (lock) => {
+            if (!lock) throw new Busy('The game is running in another tab'); // from before the site was renewed
+            go();
+            return new Promise(() => {}); // until the page goes
+        }) || go()).catch(no));
+    } catch (error) {
+        document.exitFullscreen?.().catch(() => {});
+        return game.set({ state: 'idle', note: error.message });
+    }
 
     const program = programFor(version);
     const canvas = document.getElementById('canvas');
+    let save; // keeper.js
     const Module = {
         canvas,
         print: say,
@@ -169,7 +154,10 @@ export async function launch(version) {
         const [list, rooms] = await Promise.all([gameList(), version === 'plus' ? roomService() : '']);
         if (rooms) ENV.LR2_ROOMS = rooms;
         if (testing) query.getAll('env').forEach((e) => (ENV[e.slice(0, e.indexOf('='))] = e.slice(e.indexOf('=') + 1)));
-        await mountSaves(Module, version);
+        save = await keep(FS, version, (error) => {
+            say('not saved: ' + error);
+            toast.set('Not saved: ' + error.message);
+        });
         if (program.ranges) { // what a rollback in a race over the network puts back
             const ranges = await fetch(program.ranges);
             if (!ranges.ok) throw new Error(`${program.ranges}: ${ranges.status}`);
@@ -211,7 +199,7 @@ export async function launch(version) {
             if (error?.name !== 'ExitStatus' || error.status) throw error;
         }
         say('the game ended');
-        await save(Module.FS);
+        await save();
         if (!testing || !query.has('stay')) location.reload();
     }
 

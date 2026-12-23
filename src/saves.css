@@ -1,0 +1,23 @@
+/* The Saves page and the editor */
+.saves { width: min(820px, 100%); display: grid; gap: 14px; }
+.saves section, .saves details { padding: 14px 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.saves h2, .saves summary { margin: 0; font-size: 1.1rem; font-weight: 700; }
+.saves h3 { margin: 0; font-size: 1rem; }
+.saves summary { cursor: pointer; }
+.saves button, .saves select, .saves input:not([type='checkbox'], [type='radio'], [type='range']) {
+    padding: 8px 11px; font: inherit; font-size: 0.95rem; color: var(--text); background: #101216; border: 1px solid #3a3e45; border-radius: 8px;
+}
+.saves button, .saves select { cursor: pointer; }
+.saves button:hover:enabled { border-color: var(--gold); }
+.saves button.go { background: var(--gold); color: #1a1a1a; font-weight: 700; border-color: var(--gold); }
+.saves button:disabled, .saves select:disabled { opacity: 0.45; cursor: default; }
+.saves input[type='checkbox'], .saves input[type='radio'] { width: 20px; height: 20px; margin: 0; accent-color: var(--gold); cursor: pointer; flex: none; }
+.saves input[type='range'] { accent-color: var(--gold); min-width: 0; }
+.saves .line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.saves .grow { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.saves .dim { color: var(--text-3); font-size: 0.88rem; }
+.saves .error { margin: 0; color: #ffb3a8; }
+.saves label { display: inline-flex; align-items: center; gap: 8px; }
+.saves ul { list-style: none; margin: 0; padding: 0; }
+.saves li { padding: 11px 0; border-bottom: 1px solid var(--line); }
+.saves li:last-child { border: 0; }

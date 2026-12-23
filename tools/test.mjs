@@ -5,6 +5,7 @@ import { appendFileSync, copyFileSync, mkdtempSync, readFileSync, rmSync } from 
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { made } from './saves_test.mjs';
 
 const site = path.dirname(import.meta.dirname);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -17,7 +18,7 @@ const freePort = () => new Promise((done) => {
 });
 
 // A Chrome with a profile of its own, one tab
-class Browser {
+export class Browser {
     logs = [];
     requests = [];
     waiting = new Map();
@@ -39,7 +40,18 @@ class Browser {
                 if (i > 60) throw e;
             }
         }
-        b.ws = new WebSocket(page.webSocketDebuggerUrl);
+        return b.connect(page.webSocketDebuggerUrl);
+    }
+
+    // Another tab of the same browser
+    async tab() {
+        const t = new Browser(), port = readFileSync(path.join(this.profile, 'DevToolsActivePort'), 'utf8').split('\n')[0];
+        return t.connect((await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json()).webSocketDebuggerUrl);
+    }
+
+    async connect(address) {
+        const b = this;
+        b.ws = new WebSocket(address);
         await new Promise((ok, no) => { b.ws.onopen = ok; b.ws.onerror = no; });
         b.ws.onmessage = ({ data }) => {
             const m = JSON.parse(data);
@@ -70,7 +82,8 @@ class Browser {
             if (this.logs.some((l) => /TAB CRASHED/.test(l))) throw new Error('the tab crashed');
             if (await this.eval(expression).catch(() => false)) return;
         }
-        throw new Error(`waited ${seconds} s for ${expression}\n  ${this.logs.slice(-8).join('\n  ')}`);
+        const page = await this.eval(`document.querySelector('main')?.innerText.slice(-700)`).catch(() => '');
+        throw new Error(`waited ${seconds} s for ${expression}\n  ${page}\n  ${this.logs.slice(-8).join('\n  ')}`);
     }
 
     async open(url) {
@@ -130,10 +143,10 @@ const tests = {
         await b.click('Run Classic');
         await b.said('the game ended');
         expect(!data(b).length, `asked again for ${data(b)}`);
-        expect(await b.eval(`Module.FS.readFile('/saves-classic/LEGO Media/test', { encoding: 'utf8' })`) === 'classic', 'the save is gone');
+        expect(await b.eval(`Module.FS.readFile('/libsdl/LEGO Media/test', { encoding: 'utf8' })`) === 'classic', 'the file is gone');
     },
 
-    // the window's shape, resizing, the room service's address; Plus does not see Classic's saves; the crash page
+    // the window's shape, resizing, the room service's address; the crash page
     async plus(b, { home, rooms }) {
         await b.open(home);
         await b.eval(`localStorage.setItem('goldenbrick.config', JSON.stringify({ skipMovies: true }))`);
@@ -142,7 +155,6 @@ const tests = {
         await b.said('starting plus');
         await b.until('Module.canvas.width === innerWidth && Module.canvas.height === innerHeight');
         expect(await b.eval('Module.ENV.LR2_ROOMS') === `ws://127.0.0.1:${rooms}`, 'the room service');
-        expect(await b.eval(`Module.FS.analyzePath('/saves-plus').exists && !Module.FS.analyzePath('/saves-classic').exists`), 'the saves');
         await b.send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 500, deviceScaleFactor: 2, mobile: false });
         await b.until('Module.canvas.width === 2400 && Module.canvas.height === 1000');
         await sleep(3000);
@@ -213,6 +225,197 @@ const tests = {
     },
 };
 
+// Keys (platform/Replay.h): 1 PLAYER, a new adventure with the first driver and the car as it is, as far as the first world;
+const NEW_ADVENTURE = [...[6, 9, 13, 17], ...Array.from({ length: 20 }, (_, i) => 44 + i * 4)].map((t) => `${t}:ENTER/D`).join()
+    + ',124:ESC/D,128:ESC/D,132:ESC/D,136:RIGHT/D,' + Array.from({ length: 15 }, (_, i) => `${140 + i * 4}:ENTER/D`).join();
+// that adventure continued in Classic, and saved from the pause menu
+const CLASSIC_SAVES = '6:ENTER/D,9:ENTER/D,12:DOWN/D,14:ENTER/D,17:LEFT/D,19:ENTER/D,40:ESC/D,41:DOWN/D,41.6:DOWN/D,42.2:DOWN/D,43:ENTER/D,45:LEFT/D,46:ENTER/D,49:ENTER/D';
+
+// What the pages of this site and of the one before keep, from inside the page
+const PAGE = `
+    const answer = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+    const base64 = (bytes) => { let s = ''; for (const x of bytes) s += String.fromCharCode(x); return btoa(s); };
+    const bytesOf = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+    const old = async (folder, files) => { // as Emscripten's IDBFS writes them
+        const request = indexedDB.open(folder, 21);
+        request.onupgradeneeded = () => request.result.createObjectStore('FILE_DATA').createIndex('timestamp', 'timestamp', { unique: false });
+        const db = await answer(request);
+        if (files) {
+            const tx = db.transaction('FILE_DATA', 'readwrite');
+            for (const [name, text] of Object.entries(files)) tx.objectStore('FILE_DATA').put({ timestamp: new Date(1e12), mode: 0o100666, contents: bytesOf(text) }, folder + name);
+            await new Promise((ok) => (tx.oncomplete = ok));
+        }
+        const store = db.transaction('FILE_DATA').objectStore('FILE_DATA'), found = {};
+        for (const key of await answer(store.getAllKeys())) found[key.slice(folder.length)] = base64((await answer(db.transaction('FILE_DATA').objectStore('FILE_DATA').get(key))).contents);
+        db.close();
+        return found;
+    };
+    const kept = async () => {
+        const db = await answer(indexedDB.open('goldenbrick-saves')), found = {}, tx = db.transaction(['files', 'copies', 'notes']);
+        const all = (name) => Promise.all([answer(tx.objectStore(name).getAllKeys()), answer(tx.objectStore(name).getAll())]);
+        const [[keys, files], [, copies], slot] = await Promise.all([all('files'), all('copies'), answer(tx.objectStore('notes').get('classicSlot'))]);
+        db.close();
+        keys.forEach((k, i) => (found[k] = base64(files[i].bytes)));
+        return { times: Object.fromEntries(keys.map((k, i) => [k, files[i].time])), files: found, copies: copies.map((c) => ({ why: c.why, files: c.files.map(([k, x]) => [k, x && base64(x)]) })), slot };
+    };`;
+const inside = (b, code) => b.eval(`(async () => { ${PAGE} return ${code}; })()`);
+const text64 = (bytes) => Buffer.from(bytes).toString('base64');
+const SAVED = '/LEGO Media/LEGO Racers 2/Games/LEGO Racers 2/Saved Games/';
+const bodyHas = (b, text, seconds = 20) => b.until(`document.body.textContent.includes(${JSON.stringify(text)})`, seconds);
+const saves = async (b, home) => {
+    await b.send('Page.navigate', { url: 'about:blank' });
+    await b.send('Page.navigate', { url: home + '#saves' });
+    await b.until(`!!document.querySelector('.saves li')`, 20);
+};
+// Gives the page's file field a file
+const choose = (b, name, bytes) => b.eval(`(() => { const t = new DataTransfer(), field = document.querySelector('input[type=file]');
+    t.items.add(new File([Uint8Array.from(atob('${text64(bytes)}'), (c) => c.charCodeAt(0))], '${name}')); field.files = t.files; field.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+const press = (b, label) => b.eval(`(() => { const x = document.querySelector('[aria-label="${label}"]') || [...document.querySelectorAll('.saves button')].find((e) => e.textContent.trim() === '${label}');
+    if (!x || x.disabled) throw new Error('cannot press ${label}'); x.click(); })()`);
+
+// The saves of the first site, a database for each version, come into the shared store and stay where they are.
+tests.migrate = async (b, { home }) => {
+    const [one, two, three, four] = [1, 2, 3, 4].map((seed) => text64(made({ seed, name: 'SEED ' + seed })));
+    const quiet = async () => { // the page's own work on the store is over
+        await bodyHas(b, 'Classic plays');
+        return inside(b, 'await kept()');
+    };
+    await b.open(home);
+    const stay = await inside(b, `(await indexedDB.databases()).map((d) => d.name)`);
+    expect(!stay.some((n) => n.startsWith('/saves')), `an old database came into being: ${stay}`);
+    const classic = { [SAVED + 'GameSave']: two }, plus = { [SAVED + 'GameSave']: one, [SAVED + 'GameSave2']: three };
+    await inside(b, `[await old('/saves-classic', ${JSON.stringify(classic)}), await old('/saves-plus', ${JSON.stringify(plus)})]`);
+
+    // broken off in the middle: nothing of it is there
+    const { result: { identifier } } = await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+        const put = IDBObjectStore.prototype.put; let n = 0;
+        IDBObjectStore.prototype.put = function (...a) { const r = put.apply(this, a); if (++n === 2) this.transaction.abort(); return r; };` });
+    await b.open(home);
+    await sleep(1000);
+    let now = await inside(b, 'await kept()');
+    expect(!Object.keys(now.files).length && !now.slot, 'broken off, but not undone');
+    await b.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+
+    for (const time of ['first', 'second']) {
+        await b.open(home);
+        now = await quiet();
+        expect(JSON.stringify(now.files) === JSON.stringify({ 'saves/GameSave': one, 'saves/GameSave2': three, 'saves/GameSave3': two }), `${time}: ${Object.keys(now.files)}`);
+        expect(now.slot === 3 && !now.copies.length, `${time}: Classic plays ${now.slot}`);
+        await bodyHas(b, 'Classic plays save 3: SEED 2');
+    }
+    const same = async () => JSON.stringify(await inside(b, `[await old('/saves-classic'), await old('/saves-plus')]`)) === JSON.stringify([classic, plus]);
+    expect(await same(), 'the old databases have changed');
+
+    // the site is rolled back, Classic played there, and the site renewed
+    await inside(b, `await old('/saves-classic', ${JSON.stringify({ [SAVED + 'GameSave']: four })})`);
+    await b.open(home);
+    now = await quiet();
+    expect(now.files['saves/GameSave3'] === four && now.copies.some((c) => c.files.some(([, x]) => x === two)), 'what was played after a rollback');
+    expect(now.files['saves/GameSave'] === one && Object.keys(now.files).length === 3, 'the others after a rollback');
+};
+
+// The Saves page: upload, refusal, undo, delete, everything down and up again
+tests.backup = async (b, { home }) => {
+    const [one, two] = [1, 2].map((seed) => made({ seed, name: 'SEED ' + seed }));
+    const files = async () => (await inside(b, 'await kept()')).files;
+    await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+        window.down = []; const make = URL.createObjectURL; URL.createObjectURL = (x) => (down.push(x), make(x)); HTMLAnchorElement.prototype.click = () => {};` });
+    await saves(b, home);
+    await choose(b, 'GameSave', one.slice(0, -1));
+    await bodyHas(b, 'Not a save of LEGO Racers 2');
+    await choose(b, 'GameSave', one.map((x, i) => (i === 4000 ? x ^ 1 : x)));
+    await bodyHas(b, 'Damaged');
+    expect(!Object.keys(await files()).length, 'something was written');
+
+    await choose(b, 'GameSave', one);
+    await bodyHas(b, 'SEED 1');
+    await press(b, 'Restore');
+    await bodyHas(b, 'Restored');
+    expect((await files())['saves/GameSave'] === text64(one), 'the upload');
+    await choose(b, 'GameSave', two);
+    await b.until(`!!document.querySelector('.saves select')`);
+    await b.eval(`(() => { const s = document.querySelector('.saves select'); s.value = 1; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await press(b, 'Restore');
+    await bodyHas(b, 'Replace save 1?');
+    expect((await files())['saves/GameSave'] === text64(one), 'replaced without an answer');
+    await press(b, 'Replace');
+    await bodyHas(b, 'Restored');
+    expect((await files())['saves/GameSave'] === text64(two), 'replaced');
+    await press(b, 'Undo');
+    await bodyHas(b, 'Undone');
+    expect((await files())['saves/GameSave'] === text64(one), 'undone');
+
+    // from the editor, unchanged: the same bytes
+    await press(b, 'Edit save 1');
+    await bodyHas(b, 'Golden bricks: 0 / 35');
+    await press(b, 'Download');
+    expect(await b.eval(`down.at(-1).arrayBuffer().then((x) => btoa(String.fromCharCode(...new Uint8Array(x))))`) === text64(one), 'an unchanged save is not the same');
+
+    await saves(b, home);
+    await press(b, 'Download everything');
+    await b.eval(`down.at(-1).arrayBuffer().then((x) => { let s = ''; for (const c of new Uint8Array(x)) s += String.fromCharCode(c); sessionStorage.zip = btoa(s); })`);
+    await press(b, 'Delete save 1');
+    await press(b, 'Delete');
+    await bodyHas(b, 'Save 1 deleted');
+    expect(!Object.keys(await files()).length, 'deleted');
+    await choose(b, 'all.zip', Buffer.from(await b.eval('sessionStorage.zip'), 'base64'));
+    await bodyHas(b, 'Configuration of this page');
+    await press(b, 'Restore');
+    await press(b, 'Replace');
+    await bodyHas(b, 'Restored');
+    expect((await files())['saves/GameSave'] === text64(one), 'everything back');
+};
+
+// Plus plays a new adventure and saves it; the editor changes it; Classic goes on with it. Meanwhile no other tab may write.
+tests.shared = async (b, { home }) => {
+    const fast = { source: 'if (!location.search.includes("slow")) window.requestAnimationFrame = (f) => setTimeout(() => f(performance.now()), 0)' };
+    const run = async (tab, version, keys, frames, more = '') => {
+        await tab.open(home);
+        await tab.eval(`localStorage.setItem('goldenbrick.config', JSON.stringify({ skipMovies: true }))`);
+        await tab.open(`${home}?stay&env=LR2_GFX_NOPRESENT=1&env=LR2_REPLAY=/replay.txt&env=LR2_REPLAY_FRAMES=${frames}&env=LR2_REPLAY_KEYS=${encodeURIComponent(keys)}${more}`);
+        await tab.click('Run ' + version);
+    };
+    const { read, problem } = await import('../src/saves/format.js');
+    const slot = async (n) => new Uint8Array(Buffer.from((await inside(b, 'await kept()')).files['saves/GameSave' + (n > 1 ? n : '')] || '', 'base64'));
+    await b.send('Page.addScriptToEvaluateOnNewDocument', fast);
+    await run(b, 'Plus', NEW_ADVENTURE, 6200, '&args=/autosave');
+    await b.said('starting plus');
+
+    const other = await b.tab();
+    await other.open(home);
+    await other.click('Run Classic');
+    await bodyHas(other, 'The game is running in another tab');
+    await saves(other, home);
+    await bodyHas(other, 'Plus is running in another tab');
+    expect(await other.eval(`[...document.querySelectorAll('.saves button')].filter((x) => /Edit|Delete|Upload/.test(x.textContent)).every((x) => x.disabled)`), 'a save can be changed under the game');
+
+    await other.send('Page.close');
+    await b.send('Page.bringToFront'); // a tab behind another hardly runs
+
+    await b.said('the game ended', 150);
+    const played = await slot(1);
+    expect(!problem(played) && read(played).adventure, 'Plus saved no adventure');
+    await b.open(home); // the game is gone
+    await b.until(`document.body.textContent.includes('Classic plays save 1: 1UP')`);
+
+    await saves(b, home);
+    await press(b, 'Edit save 1');
+    await bodyHas(b, 'Golden bricks: 0 / 35');
+    await b.eval(`(() => { const x = document.querySelector('.saves input[type=text]'); x.value = 'edited 1'; x.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await press(b, 'All');
+    await press(b, 'Save');
+    await bodyHas(b, 'Saved');
+    const edited = read(await slot(1)).adventure, before = Date.now();
+    expect(edited.players[0].name === 'EDITED 1' && edited.race.flat().every(Boolean) && edited.open.worlds.slice(0, 4).every(Boolean), 'the edit');
+
+    await run(b, 'Classic', CLASSIC_SAVES, 1700);
+    await b.said('the game ended', 100);
+    const after = await slot(1), now = read(after);
+    expect(!problem(after) && (await inside(b, 'await kept()')).times['saves/GameSave'] > before, 'Classic wrote no save');
+    expect(JSON.stringify(now.adventure) === JSON.stringify(edited), 'Classic lost something');
+    expect((await inside(b, 'await kept()')).copies.some((c) => c.why === 'Before Classic'), 'no copy from before the game');
+};
+
 // Everything downloaded; a newer site is offered and loaded; then the servers go, and both versions still run.
 async function offline(b, { home, stopServers }) {
     const worker = path.join(site, 'dist/sw.js'), copy = path.join(b.profile, 'sw.js');
@@ -274,7 +477,7 @@ export async function test(startLocal, only) {
             if (i > 60) throw new Error('the servers do not start: node site.mjs local');
             await sleep(500);
         }
-        await Promise.all(Object.entries(tests).filter(([name]) => !only || only === name).map(([name, body]) => run(name, body)));
+        await Promise.all(Object.entries(tests).filter(([name]) => !only || only.split(',').includes(name)).map(([name, body]) => run(name, body)));
         if (!only || only === 'offline') await run('offline', offline); // by itself: it ends the servers
     } finally {
         await stopServers();
