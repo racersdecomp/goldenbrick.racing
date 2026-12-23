@@ -1,10 +1,10 @@
 // The player's saves and settings in this browser, for both versions: IndexedDB "goldenbrick-saves".
 //   files    key (paths.js) -> { bytes, time }
-//   copies   what was there before a change: { id, time, why, always, files: [[key, bytes or null]] }
+//   copies   what was there before a change: { id, time, why, always, files: [[key, bytes or null]], moved }
 //   notes    'classicSlot': the slot that Classic plays; 'imported': merge.js
 // Whoever writes holds the lock "saves": a game for as long as it runs, these pages for the moment.
 import { merge, same } from './merge.js';
-import { slotKey, SLOTS } from './paths.js';
+import { settingKeys, slotKey, SLOTS } from './paths.js';
 
 const NAME = 'goldenbrick-saves';
 const COPIES = 60; // of those that make themselves
@@ -124,9 +124,27 @@ async function addCopy(tx, copy) {
 
 export class Changed extends Error {}
 
-// changes: key -> bytes, or null: goes. expected: key -> the bytes that must still be there (null: nothing). -> the number of the copy of
-// what was there, 0 if nothing changes
-export function change(why, changes, expected = new Map()) {
+// What says "this slot" goes along when a save moves: Classic's mark, and the slot that Plus loads at its next start (in its plus.cfg).
+// only: which of the two may, when a move is undone. -> which did
+const PLUS = settingKeys('plus')['plus.cfg'];
+async function follow(tx, files, { from, to }, only = { classic: true, plus: true }) {
+    const notes = tx.objectStore('notes'), did = { classic: false, plus: false };
+    if (only.classic && (await answer(notes.get('classicSlot')) || 1) === from) {
+        notes.put(to, 'classicSlot');
+        did.classic = true;
+    }
+    const text = only.plus && files.has(PLUS) ? new TextDecoder().decode(files.get(PLUS).bytes) : '';
+    if (Number(/^slot (\d+)\s*$/m.exec(text)?.[1]) === from) {
+        tx.objectStore('files').put({ bytes: new TextEncoder().encode(text.replace(/^slot \d+/m, `slot ${to}`)), time: Date.now() }, PLUS);
+        did.plus = true;
+    }
+    return did;
+}
+
+// changes: key -> bytes, a file with its time, or null: goes; or what makes this out of the files there. expected: key -> the bytes that must
+// still be there (null: nothing). move: { from, to, only } for follow(). All of it or nothing. -> the number of the copy of what was there,
+// 0 if nothing changes
+export function change(why, changes, expected = new Map(), move = null) {
     return alone(async () => {
         const tx = (await database()).transaction(ALL, 'readwrite'), over = finished(tx);
         const files = await filesIn(tx);
@@ -139,14 +157,16 @@ export function change(why, changes, expected = new Map()) {
             }
         }
         const before = [];
-        for (const [key, bytes] of changes) {
+        for (const [key, value] of typeof changes === 'function' ? changes(files) : changes) {
+            const file = value instanceof Uint8Array ? { bytes: value, time: Date.now() } : value, bytes = file?.bytes || null;
             const there = files.get(key)?.bytes || null;
             if (there && bytes ? same(there, bytes) : there === bytes) continue;
             before.push([key, there]);
-            if (bytes) tx.objectStore('files').put({ bytes, time: Date.now() }, key);
+            if (bytes) tx.objectStore('files').put(file, key);
             else tx.objectStore('files').delete(key);
         }
-        const id = before.length ? await addCopy(tx, { time: Date.now(), why, files: before }) : 0;
+        const moved = move && { from: move.from, to: move.to, ...await follow(tx, files, move, move.only) };
+        const id = before.length ? await addCopy(tx, { time: Date.now(), why, files: before, ...(moved && { moved }) }) : 0;
         await over;
         return id;
     });
@@ -154,8 +174,21 @@ export function change(why, changes, expected = new Map()) {
 
 export const undo = async (id) => {
     const copy = (await read()).copies.find((c) => c.id === id);
-    return copy ? change('Undo', new Map(copy.files)) : 0;
+    const m = copy?.moved;
+    return copy ? change('Undo', new Map(copy.files), new Map(), m && { from: m.to, to: m.from, only: m }) : 0;
 };
+
+// A save to another slot, in the place of what is there. Its backups belong to the slot: they go along when it moves, a copy starts without,
+// and those of what is replaced go with that.
+export const place = (from, to, moves, expected) => change(moves ? 'Before moving' : 'Before copying', (files) => {
+    const changes = new Map();
+    for (const suffix of ['', '.bak', '.previous']) {
+        const file = files.get(slotKey(from) + suffix) || null;
+        changes.set(slotKey(to) + suffix, moves ? file : suffix ? null : file.bytes);
+        if (moves) changes.set(slotKey(from) + suffix, null);
+    }
+    return changes;
+}, expected, moves ? { from, to } : null);
 
 export const playInClassic = (slot) => alone(async () => {
     const tx = (await database()).transaction('notes', 'readwrite'), over = finished(tx);
@@ -177,8 +210,9 @@ export async function copySlots(why) {
 // With the connection open the requests are made at once, so that they are under way when the page goes.
 export async function writer() {
     const db = await database();
-    return async (changes) => { // key -> { bytes, time } or null
-        const tx = db.transaction('files', 'readwrite'), files = tx.objectStore('files');
+    return async (changes, classicSlot) => { // key -> { bytes, time } or null; classicSlot: 0 as before
+        const tx = db.transaction(['files', 'notes'], 'readwrite'), files = tx.objectStore('files');
+        if (classicSlot) tx.objectStore('notes').put(classicSlot, 'classicSlot');
         for (const [key, file] of changes) file ? files.put(file, key) : files.delete(key);
         const over = finished(tx);
         tx.commit?.();

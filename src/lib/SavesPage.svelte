@@ -8,7 +8,7 @@
     import { edit, editor } from '../saves/editing.svelte.js';
     import { date, describe, download, overview } from '../saves/overview.js';
     import { SLOTS, slotKey, slotName, slotOf } from '../saves/paths.js';
-    import { change, playInClassic, running, undo } from '../saves/store.js';
+    import { change, place, playInClassic, running, undo } from '../saves/store.js';
     import BackButton from './BackButton.svelte';
 
     const TITLES = { classic: 'Classic', plus: 'Plus' };
@@ -18,6 +18,7 @@
     let done = $state(null); // { text, copy }
     let asked = $state(null); // { text, go }: a question before something is replaced
     let incoming = $state(null); // what an upload or a copy would put back
+    let placing = $state(null); // { from, moves, to }: a save on its way to another slot
     let chooser = $state();
 
     async function look() {
@@ -46,8 +47,33 @@
         done = { text: `Save ${s.slot} deleted`, copy: await change('Before deleting', new Map(gone.map((key) => [key, null])), new Map([[s.key, s.bytes]])) };
     });
 
+    function startPlacing(s, moves) {
+        asked = done = null;
+        error = '';
+        const to = all.slots.find((t) => !t.bytes)?.slot || (s.slot % SLOTS) + 1;
+        placing = { from: s.slot, moves, to };
+    }
+
+    // The save that is open in the editor is still that save
+    function follow(from, to) {
+        if (editor.open?.slot === from) Object.assign(editor.open, { slot: to, name: `Save ${to}` });
+    }
+
+    function putThere() {
+        const { from, moves, to } = placing, source = all.slots[from - 1], there = all.slots[to - 1];
+        const go = () => act(async () => {
+            placing = null;
+            const copy = await place(from, to, moves, new Map([[source.key, source.bytes], [there.key, there.bytes]]));
+            if (moves) follow(from, to);
+            done = { text: `Save ${from} ${moves ? 'moved' : 'copied'} to ${to}`, copy, moved: moves && { from, to } };
+        });
+        if (there.bytes) asked = { text: `Replace save ${to} (${there.text})?`, label: 'Replace', go };
+        else go();
+    }
+
     const takeBack = () => act(async () => {
         if (done.copy) await undo(done.copy);
+        if (done.moved) follow(done.moved.to, done.moved.from);
         if (done.page) {
             saveConfig(done.page.config);
             await playInClassic(done.page.classicSlot);
@@ -56,6 +82,7 @@
     });
 
     function open(slot, name, bytes) {
+        placing = null;
         const go = () => {
             edit(slot, name, bytes);
             navigateTo('edit-save');
@@ -77,7 +104,7 @@
             ...(found.page ? [{ text: 'Configuration of this page', files: [], page: found.page }] : []),
         ].map((o) => ({ ...o, take: true }));
         incoming = { title, saves, others };
-        done = null;
+        done = placing = null;
         scrollTo(0, 0);
     }
 
@@ -144,7 +171,7 @@
             {#if done.copy || done.page}<button type="button" disabled={!!busy} onclick={takeBack}>Undo</button>{/if}
         </section>
     {/if}
-    {#if asked && !incoming}<section>{@render question()}</section>{/if}
+    {#if asked && !incoming && !placing}<section>{@render question()}</section>{/if}
 
     {#if all && incoming}
         <section>
@@ -200,8 +227,27 @@
                         <span class="line buttons">
                             <button type="button" disabled={!s.bytes || !!s.problem || !!busy} onclick={() => open(s.slot, `Save ${s.slot}`, s.bytes)} aria-label="Edit save {s.slot}">Edit</button>
                             <button type="button" disabled={!s.bytes} onclick={() => download('GameSave', s.bytes)} aria-label="Download save {s.slot}">Download</button>
-                            <button type="button" disabled={!s.bytes || !!busy} onclick={() => (asked = { text: `Delete save ${s.slot}?`, label: 'Delete', go: () => remove(s) })} aria-label="Delete save {s.slot}">Delete</button>
+                            <button type="button" disabled={!s.bytes || !!s.problem || !!busy} onclick={() => startPlacing(s, false)} aria-label="Copy save {s.slot}">Copy</button>
+                            <button type="button" disabled={!s.bytes || !!s.problem || !!busy} onclick={() => startPlacing(s, true)} aria-label="Move save {s.slot}">Move</button>
+                            <button type="button" disabled={!s.bytes || !!busy} onclick={() => { placing = null; asked = { text: `Delete save ${s.slot}?`, label: 'Delete', go: () => remove(s) }; }} aria-label="Delete save {s.slot}">Delete</button>
                         </span>
+                        {#if placing?.from === s.slot}
+                            <div class="placing">
+                                {#if asked}{@render question()}
+                                {:else}
+                                    <div class="line">
+                                        <label class="grow">{placing.moves ? 'Move' : 'Copy'} to
+                                            <!-- svelte-ignore a11y_autofocus -->
+                                            <select autofocus bind:value={placing.to}>
+                                                {#each all.slots.filter((t) => t !== s) as t}<option value={t.slot}>{t.slot}: {t.text}</option>{/each}
+                                            </select>
+                                        </label>
+                                        <button type="button" class="go" disabled={!!busy} onclick={putThere}>OK</button>
+                                        <button type="button" onclick={() => (placing = null)}>Cancel</button>
+                                    </div>
+                                {/if}
+                            </div>
+                        {/if}
                     </li>
                 {/each}
             </ul>
@@ -229,6 +275,7 @@
 
 <style>
     .number { width: 1.4em; color: var(--gold); font-size: 1.2rem; }
+    .placing { flex-basis: 100%; padding-left: 2em; }
     select { max-width: min(300px, 60vw); }
     @media (max-width: 560px) { .buttons { width: 100%; padding-left: 2em; } }
 </style>

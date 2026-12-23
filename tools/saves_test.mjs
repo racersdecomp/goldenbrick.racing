@@ -35,10 +35,11 @@ function seal(save) {
     return new Uint8Array(save);
 }
 
-// A save with something in every byte that nobody looks at, so that a lost one is noticed
-export function made({ adventure = true, seed = 1, name = 'TESTER' } = {}) {
+// A save with something in every byte that nobody looks at, so that a lost one is noticed;
+// without noise the game can load it
+export function made({ adventure = true, seed = 1, name = 'TESTER', noise = true } = {}) {
     const s = Buffer.alloc(F.SIZE);
-    for (let i = 0, x = seed; i < s.length; i++) s[i] = (x = (x * 1103515245 + 12345) & 0x7fffffff) >> 16;
+    for (let i = 0, x = seed; noise && i < s.length; i++) s[i] = (x = (x * 1103515245 + 12345) & 0x7fffffff) >> 16;
     const text = (at, t) => s.fill(0, at, at + 20).write(t, at, 'utf16le');
     const ints = (at, ...n) => n.forEach((v, i) => s.writeInt32LE(v, at + i * 4));
     text(4, name);

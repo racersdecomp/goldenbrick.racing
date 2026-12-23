@@ -148,8 +148,8 @@ site are offered the other one as an update.
 - `node site.mjs test bucket`: what the bucket keeps and deletes, with made-up game files, broken off at every step; a minute, no `dist/` or `game/` needed.
 - `node site.mjs test saves`: the save format, the move out of the old databases and the backups; a few seconds, nothing else needed.
   `LR2_SAVES=FOLDER` adds saves that the game made.
-- `node site.mjs test [classic|plus|fullscreen|asyncify|online|hidden|migrate|backup|shared|offline]` (several with commas; without a name: the above and all of these): first and second visit, saves, movies on demand, picture sizes, the crash page, a race through a
-  room, offline with the servers gone, an update, and of the saves: the move, the Saves page, and an adventure begun in Plus, edited, and continued in Classic.
+- `node site.mjs test [classic|plus|fullscreen|asyncify|online|hidden|migrate|backup|move|moved|shared|offline]` (several with commas; without a name: the above and all of these): first and second visit, saves, movies on demand, picture sizes, the crash page, a race through a
+  room, offline with the servers gone, an update, and of the saves: the old databases, the Saves page, copy and move there and in Plus, and an adventure begun in Plus, edited, and continued in Classic.
 - In racers2-plus, with `local` running: `python3 tools/web_replay.py race --plus --site plus --port 8788` (and `--site classic --native-of ../racers2-portable`): the site's game against the
   native Linux build, every frame.
 
@@ -173,7 +173,10 @@ Both versions play the same saves (`src/saves/`; database `goldenbrick-saves`, w
 - Settings stay with their version: `settings.txt`, `plus.cfg`, `Controls.txt`, `LR2.cfg`, screenshots.
 - **One writer at a time** (Web Locks): a game holds `saves` while it runs, the pages take it for each change. Another tab can look and download meanwhile, but not
   start either version or change a save. The editor also checks that the save is still the one it opened.
-- **Copies** are made before a game starts, and before a save is edited, deleted or replaced ("Earlier copies"; the last 60).
+- **Copy and Move** to a slot (the rules: racers2-plus, PLUS.md "Copy and move"): one transaction, all of it or nothing, with Undo. A move takes the backups along, and what
+  says "this slot" goes with the save: the mark "Classic", `slot` in Plus's `plus.cfg` (`follow` in `store.js`) and the open editor. In a running Plus, `keeper.js` sees the
+  renaming and moves the mark.
+- **Copies** are made before a game starts, and before a save is edited, deleted, copied, moved or replaced ("Earlier copies"; the last 60).
 - **The old databases** (`/saves-classic`, `/saves-plus`) are read at each visit and never written. Plus's slots come first; a Classic save that is different goes
   into a free slot and Classic goes on with that one; with all eight full it is among the copies. It is one transaction, so it can be broken off or repeated. What
   changes there later, after a rollback, comes in the same way. **A rolled back site shows the saves as they were before the move**; what was played since is in the

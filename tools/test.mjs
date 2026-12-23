@@ -272,6 +272,13 @@ const PAGE = `
         db.close();
         return found;
     };
+    const put = async (files, slot) => { // the shared store, which the page has made; everything of the same second
+        const db = await answer(indexedDB.open('goldenbrick-saves')), tx = db.transaction(['files', 'notes'], 'readwrite');
+        for (const [key, text] of Object.entries(files)) tx.objectStore('files').put({ bytes: bytesOf(text), time: 1.7e12 }, key);
+        if (slot) tx.objectStore('notes').put(slot, 'classicSlot');
+        await new Promise((ok, no) => { tx.oncomplete = ok; tx.onabort = no; });
+        db.close();
+    };
     const kept = async () => {
         const db = await answer(indexedDB.open('goldenbrick-saves')), found = {}, tx = db.transaction(['files', 'copies', 'notes']);
         const all = (name) => Promise.all([answer(tx.objectStore(name).getAllKeys()), answer(tx.objectStore(name).getAll())]);
@@ -386,6 +393,95 @@ tests.backup = async (b, { home }) => {
     await press(b, 'Replace');
     await bodyHas(b, 'Restored');
     expect((await files())['saves/GameSave'] === text64(one), 'everything back');
+};
+
+const CONFIG = 'plus' + SAVED.replace('Saved Games/', 'plus.cfg');
+const lines = (...l) => text64(Buffer.from(l.join('\n') + '\n'));
+const equal = (a, b, what) => {
+    const [x, y] = [a, b].map((o) => JSON.stringify(Object.entries(o).sort()));
+    expect(x === y, `${what}: ${Object.keys(a).sort()}`);
+};
+
+// Copy and move on the Saves page: over a save, undone, broken off; what points to a slot goes along
+tests.move = async (b, { home }) => {
+    const [one, three, back, back3] = [1, 3, 11, 13].map((seed) => text64(made({ seed, name: 'SEED ' + seed })));
+    const first = { 'saves/GameSave': one, 'saves/GameSave.bak': back, 'saves/GameSave3': three, 'saves/GameSave3.bak': back3, 'saves/GameSave3.previous': one, [CONFIG]: lines('alien 0', 'slot 1', 'elo 1016') };
+    const now = () => inside(b, 'await kept()');
+    const select = (slot) => b.eval(`(() => { const s = document.querySelector('.placing select'); s.value = ${slot}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await saves(b, home);
+    await inside(b, `await put(${JSON.stringify(first)})`);
+    await saves(b, home);
+    await press(b, 'Copy save 1');
+    await press(b, 'OK');
+    await bodyHas(b, 'Save 1 copied to 2');
+    equal((await now()).files, { ...first, 'saves/GameSave2': one }, 'the copy, without backups');
+    await press(b, 'Undo');
+    await bodyHas(b, 'Undone');
+    equal((await now()).files, first, 'the copy undone');
+
+    await press(b, 'Move save 1');
+    await select(3);
+    await press(b, 'OK');
+    await bodyHas(b, 'Replace save 3 (SEED 3 ');
+    equal((await now()).files, first, 'before the answer');
+    await press(b, 'Cancel');
+    await b.eval(`{ const put = IDBObjectStore.prototype.put; let n = 0; window.mend = () => (IDBObjectStore.prototype.put = put);
+        IDBObjectStore.prototype.put = function (...a) { const r = put.apply(this, a); if (++n === 2) this.transaction.abort(); return r; }; }`);
+    await press(b, 'OK');
+    await press(b, 'Replace');
+    await b.until(`!!document.querySelector('.saves .error')`);
+    await b.eval('mend()');
+    equal((await now()).files, first, 'broken off');
+    if (!(await b.eval(`!!document.querySelector('.placing')`))) await press(b, 'Move save 1');
+    await select(3);
+    await press(b, 'OK');
+    await press(b, 'Replace');
+    await bodyHas(b, 'Save 1 moved to 3');
+    let all = await now();
+    equal(all.files, { 'saves/GameSave3': one, 'saves/GameSave3.bak': back, [CONFIG]: lines('alien 0', 'slot 3', 'elo 1016') }, 'the move');
+    expect(all.slot === 3 && all.times['saves/GameSave3'] === 1.7e12, `Classic plays ${all.slot} after the move`);
+    expect(all.copies.some((c) => c.why === 'Before moving' && c.files.some(([k, x]) => k === 'saves/GameSave3' && x === three)), 'what was replaced is not kept');
+    await press(b, 'Undo');
+    await bodyHas(b, 'Undone');
+    all = await now();
+    equal(all.files, first, 'the move undone');
+    expect(all.slot === 1, `Classic plays ${all.slot} after undoing`);
+
+    // Classic's own slot and Plus's stay when another save moves; changes in the editor go to where the save is now
+    await press(b, 'Edit save 3');
+    await bodyHas(b, 'Golden bricks: 0 / 35');
+    await press(b, 'All');
+    await b.eval(`location.hash = '#saves'`);
+    await b.until(`!!document.querySelector('[aria-label="Move save 3"]')`);
+    await press(b, 'Move save 3');
+    await select(8);
+    await press(b, 'OK');
+    await bodyHas(b, 'Save 3 moved to 8');
+    all = await now();
+    expect(all.slot === 1 && all.files[CONFIG] === first[CONFIG] && all.files['saves/GameSave8'] === three && !all.files['saves/GameSave3'], 'another save moved');
+    await press(b, 'Continue');
+    await press(b, 'Save');
+    await bodyHas(b, 'Saved');
+    all = await now();
+    expect(all.files['saves/GameSave8'] !== three && !all.files['saves/GameSave3'], 'the editor lost the save');
+};
+
+// Plus itself moves the slot in play over another save, whose file has the same size and time
+tests.moved = async (b, { home }) => {
+    const [one, two, back] = [1, 2, 11].map((seed) => text64(made({ name: 'SEED ' + seed, noise: false })));
+    const keys = 'UP UP ENTER . . DOWN DOWN DOWN ENTER . . LEFT DOWN DOWN ENTER . LEFT ENTER . .'.split(' ').map((k, i) => (k === '.' ? '' : `${(8 + i * 0.4).toFixed(1)}:${k}/D`)).filter(Boolean).join();
+    await saves(b, home);
+    await inside(b, `await put(${JSON.stringify({ 'saves/GameSave': one, 'saves/GameSave.bak': back, 'saves/GameSave2': two, [CONFIG]: lines('slot 1') })}, 1)`);
+    await b.eval(`localStorage.setItem('goldenbrick.config', JSON.stringify({ skipMovies: true }))`);
+    await b.open(`${home}?stay&env=LR2_GFX_NOPRESENT=1&env=LR2_REPLAY=/replay.txt&env=LR2_REPLAY_FRAMES=520&env=LR2_REPLAY_KEYS=${encodeURIComponent(keys)}`);
+    await b.click('Run Plus');
+    await b.said('the game ended', 100);
+    await sleep(1000);
+    const { files, slot } = await inside(b, 'await kept()');
+    expect(files['saves/GameSave2'] === one && files['saves/GameSave2.bak'] === back && !files['saves/GameSave'] && !files['saves/GameSave.bak'], `the move: ${Object.keys(files)}`);
+    expect(Object.entries(files).some(([k, x]) => k.startsWith('saves/Old saves/') && x === two), 'the replaced save is gone');
+    expect(slot === 2, `Classic plays ${slot}`);
+    expect(Buffer.from(files[CONFIG], 'base64').toString().includes('slot 2\n'), 'the slot for the next start');
 };
 
 // Plus plays a new adventure and saves it; the editor changes it; Classic goes on with it. Meanwhile no other tab may write.
