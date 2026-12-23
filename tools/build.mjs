@@ -40,7 +40,7 @@ function licences(root, toolchain) {
         ['The GPL-3.0, which the LGPL refers to', path.join(root, 'COPYING')],
         ['This site, after warp.parts', path.join(site, 'LICENSE')],
         ['SDL 3', path.join(toolchain, sdl, 'LICENSE.txt')],
-        ['pl_mpeg, which plays the movies', path.join(third, 'pl_mpeg/README.md')],
+        ['pl_mpeg, which plays the movies', path.join(third, 'pl_mpeg/LICENSE')],
         ['libogg', path.join(third, 'xiph/ogg/COPYING')],
         ['libvorbis', path.join(third, 'xiph/vorbis/COPYING')],
         ['CORE-MATH', path.join(third, 'core-math/LICENSE')],
