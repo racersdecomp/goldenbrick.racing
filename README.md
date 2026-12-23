@@ -10,7 +10,8 @@ After
 [warp.parts](https://github.com/isledecomp/warp.parts) by isledecomp (MIT, commit `6994d32b7f8b`): its page structure, bricks and
 styles were the start of this one. The site's own code is MIT as well ([LICENSE](LICENSE)); the game's program is LGPL.
 
-**On Cloudflare since 2026-12-23.** Until that day this was `site/` in racers2-plus; its history came along, and commit numbers of racers2-plus in old messages are that repository's.
+**On Cloudflare since 2026-12-23.** Until that day this was `site/` in racers2-plus; its history came along, and commit numbers of racers2-plus in old messages are that repository's,
+from before `site/` was taken out of its history: they are not found there any more.
 
 ## From a fresh clone
 
