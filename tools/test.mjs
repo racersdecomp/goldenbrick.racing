@@ -196,6 +196,28 @@ const tests = {
 
 
     // two players in a room of the service that the site names: every tick of a race is the same on both sides
+    // Whoever opens a room looks at another window next, to pass on the code: the room must answer all the same.
+    async hidden(b, { home }) {
+        const other = await Browser.start();
+        const start = async (side, room) => {
+            await side.open(home);
+            await side.eval(`localStorage.setItem('goldenbrick.config', JSON.stringify({ skipMovies: true }))`);
+            await side.open(`${home}?stay&env=LR2_GFX_NOPRESENT=1&args=${encodeURIComponent(['/netroom', room, '/netlog', '/dev/stdout'].join())}`);
+            await side.click('Run Plus');
+        };
+        try {
+            await start(b, 'host');
+            const code = () => b.logs.map((l) => / room ([A-Z0-9]{6}), number 1/.exec(l)?.[1]).find(Boolean);
+            await b.waitFor(code, 'a room code', 30);
+            await (await b.tab()).send('Page.bringToFront');
+            await b.until('document.hidden', 5);
+            await start(other, code());
+            await Promise.all([b.said('connected with player 2', 40), other.said('connected with player 1', 40)]);
+            expect(await b.eval('document.hidden'), 'the page was shown again');
+        } finally {
+            await other.stop();
+        }
+    },
     async online(b, { home }) {
         const other = await Browser.start();
         const start = async (side, room) => {
