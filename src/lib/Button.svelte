@@ -1,11 +1,10 @@
 <!-- A brick with studs (warp.parts) -->
 <script>
-    let { label, note = '', color = 'gold', disabled = false, onclick } = $props();
+    let { label, color = 'gold', disabled = false, onclick } = $props();
 </script>
 
 <button type="button" class="brick {color}" {disabled} {onclick}>
     <span class="label">{label}</span>
-    {#if note}<span class="note">{note}</span>{/if}
 </button>
 
 <style>
@@ -29,7 +28,6 @@
         opacity: 0.75;
     }
     .label { display: block; font-weight: 800; font-size: 1.1rem; }
-    .note { display: block; margin-top: 5px; font-size: 0.85rem; line-height: 1.35; }
     .brick:hover:enabled { transform: translateY(-2px); filter: brightness(1.06); }
     .brick:active:enabled { transform: translateY(1px); }
     .brick:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }

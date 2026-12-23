@@ -171,7 +171,7 @@ export async function launch(version) {
         };
         await readGame(list, put, ({ done, total, fresh }) => {
             const mb = (n) => Math.round(n / 1e6);
-            loading(fresh ? `Downloading the game: ${mb(done)} of ${mb(total)} MB (only this once)` : 'Reading the game', done / total);
+            loading(fresh ? `Downloading the game: ${mb(done)} of ${mb(total)} MB` : 'Reading the game', done / total);
         });
         if (!settings.skipMovies) movies(Module, list, put); // without the files the game skips them
         FS.chdir('/game');
