@@ -63,7 +63,7 @@ Then play: both versions in Chrome, and a room between two computers on differen
 **Before telling people**: racers2-portable and racers2-plus must be public by then. The LGPL asks for the source of what is given out, and the site's
 "Licences and source" page links to both.
 
-For desktop games to use the same rooms, put `wss://rooms.goldenbrick.racing` into `port/online/server.h` ([rooms/README.md](../rooms/README.md)).
+Desktop games use the same rooms: `wss://rooms.goldenbrick.racing` is built in ([rooms/README.md](../rooms/README.md)).
 
 ## Later
 
