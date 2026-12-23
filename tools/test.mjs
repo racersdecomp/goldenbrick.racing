@@ -153,11 +153,32 @@ const tests = {
         await b.until(`!!document.querySelector('.brick')`);
     },
 
+    // the page's full screen outlives the game's start, and F11 is left to the browser. Headless Chrome refuses full screen: a stand-in
+    async fullscreen(b, { home }) {
+        await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+            Object.defineProperty(Document.prototype, 'fullscreenElement', { get() { return window.isFull ? this.documentElement : null; } });
+            Element.prototype.requestFullscreen = async () => { window.isFull = true; };
+            Document.prototype.exitFullscreen = async () => { window.isFull = false; };` });
+        for (const version of ['Classic', 'Plus']) {
+            await b.open(home);
+            await b.eval(`localStorage.setItem('goldenbrick.config', JSON.stringify({ skipMovies: true, fullscreen: true }))`);
+            await b.open(home);
+            await b.click('Run ' + version);
+            await b.said('starting ' + version.toLowerCase());
+            await b.until('Module.canvas.width > 300'); // SDL has made its window
+            await sleep(2000);
+            expect(await b.eval('window.isFull'), `${version} left full screen`);
+            const kept = (key) => b.eval(`!Module.canvas.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', code: '${key}', bubbles: true, cancelable: true }))`);
+            expect(await kept('F10') && !(await kept('F11')), `${version} keeps F11 from the browser`);
+        }
+    },
+
     // without JSPI
     async asyncify(b, { home }) {
         await b.open(`${home}?asyncify&${SHORT}`);
         await b.click('Run Plus');
         await b.said('the game ended', 58);
+        expect(await b.eval('!Asyncify.currData'), 'the page took a waiting game for one that ended');
         expect(b.requests.some((r) => r.startsWith('/play/plus-asyncify')), 'another program ran');
     },
 

@@ -81,7 +81,7 @@ Desktop games use the same rooms: `wss://rooms.goldenbrick.racing` is built in (
 `node site.mjs local` runs all of it at http://127.0.0.1:8788/, without an account and without leaving the machine. There, and only there, the page takes
 `?args=/a,b` and `?env=NAME=value` for the game, and `stay` to keep the page when the game ends. `?asyncify` works everywhere.
 
-- `node site.mjs test [classic|plus|asyncify|online|offline]`: first and second visit, saves, movies on demand, picture sizes, the crash page, a race through a
+- `node site.mjs test [classic|plus|fullscreen|asyncify|online|offline]`: first and second visit, saves, movies on demand, picture sizes, the crash page, a race through a
   room, offline with the servers gone, an update.
 - `python3 tools/web_replay.py race --plus --site plus --port 8788` (and `--site classic --native-of ../racers2-portable`): the site's game against the
   native Linux build, every frame.

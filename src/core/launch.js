@@ -205,6 +205,8 @@ export async function launch(version) {
         say(`starting ${version} (${suspends}): ${args.join(' ')}`);
         try {
             await Module.callMain(args);
+            // Asyncify's callMain comes back when the game first waits for the browser, not when it ends
+            if (window.Asyncify?.currData) await window.Asyncify.whenDone();
         } catch (error) {
             if (error?.name !== 'ExitStatus' || error.status) throw error;
         }
