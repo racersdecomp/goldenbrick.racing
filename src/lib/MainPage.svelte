@@ -18,8 +18,8 @@
 {#if problem || $game.note}<p class="problem" role="alert">{problem || $game.note}</p>{/if}
 
 <div class="versions">
-    <Button label="Run Classic" note="The game as it was in 2001" disabled={!!problem} onclick={() => launch('classic')} />
-    <Button label="Run Plus" color="red" note="Wide screen, online races, new vehicles and a tour" disabled={!!problem} onclick={() => launch('plus')} />
+    <Button label="Run Classic" disabled={!!problem} onclick={() => launch('classic')} />
+    <Button label="Run Plus" color="red" disabled={!!problem} onclick={() => launch('plus')} />
 </div>
 <div class="pages">
     <Button label="Configuration" color="blue" onclick={() => navigateTo('configure')} />

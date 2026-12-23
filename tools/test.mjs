@@ -219,7 +219,7 @@ async function offline(b, { home, stopServers }) {
     await b.open(home + '#configure').catch(() => {}); // this page has no brick
     await b.until(`document.body.textContent.includes('Download everything')`);
     await b.click('Download everything');
-    await b.until(`document.body.textContent.includes('Everything is in this browser')`, 58);
+    await b.until(`document.body.textContent.includes('Remove the download')`, 58);
     const kept = await b.eval(`caches.open('game-files').then((c) => c.keys()).then((k) => k.length)`);
     expect(kept === list.parts.length + list.movies.length + 1, `${kept} files are kept`);
 
