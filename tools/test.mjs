@@ -2,8 +2,9 @@
 // The game itself is compared with the native build elsewhere: racers2-plus's tools/web_replay.py --site.
 import { spawn } from 'node:child_process';
 import { appendFileSync, copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createSocket } from 'node:dgram';
 import { createServer } from 'node:net';
-import { tmpdir } from 'node:os';
+import { networkInterfaces, tmpdir } from 'node:os';
 import path from 'node:path';
 import { toolchainOf } from './build.mjs';
 import { made } from './saves_test.mjs';
@@ -24,12 +25,12 @@ export class Browser {
     waiting = new Map();
     id = 0;
 
-    static async start() {
+    static async start(...switches) {
         const b = new Browser();
         b.profile = mkdtempSync(path.join(tmpdir(), 'goldenbrick-'));
         b.process = spawn(chrome, [`--user-data-dir=${b.profile}`, '--remote-debugging-port=0', '--no-first-run', '--headless=new',
             '--window-size=1000,640', '--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=swiftshader',
-            '--use-vulkan=swiftshader', '--enable-unsafe-swiftshader', 'about:blank'], { stdio: 'ignore' }); // as racers2-plus's tools/web_browser.mjs
+            '--use-vulkan=swiftshader', '--enable-unsafe-swiftshader', ...switches, 'about:blank'], { stdio: 'ignore' }); // as racers2-plus's tools/web_browser.mjs
         let page;
         for (let i = 0; !page; i++) {
             await sleep(300);
@@ -59,6 +60,7 @@ export class Browser {
             if (m.method === 'Runtime.consoleAPICalled') b.logs.push(m.params.args.map((a) => a.value ?? a.description).join(' '));
             if (m.method === 'Runtime.exceptionThrown') b.logs.push('Uncaught ' + (m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text));
             if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') b.logs.push(`[error] ${m.params.entry.text}`);
+            if (m.method === 'Runtime.bindingCalled') b.called?.(m.params.payload);
             if (m.method === 'Inspector.targetCrashed') b.logs.push('THE TAB CRASHED');
             if (m.method === 'Network.requestWillBeSent') b.requests.push(new URL(m.params.request.url).pathname);
         };
@@ -245,6 +247,132 @@ const tests = {
             await other.stop();
         }
     },
+};
+
+// Two players on one network whose hidden names are not found: a STUN server that gives everybody the same public address, and candidates whose
+// name is changed on the way. `play` gets both sides when they have failed to connect.
+async function apart(b, home, play, host = '', join = host) {
+    const stun = createSocket('udp4');
+    stun.on('message', (ask, from) => {
+        const answer = Buffer.alloc(32);
+        answer.writeUInt16BE(0x0101, 0);
+        answer.writeUInt16BE(12, 2);
+        ask.copy(answer, 4, 4, 20);
+        answer.writeUInt32BE(0x00200008, 20); // XOR-MAPPED-ADDRESS
+        answer.writeUInt16BE(1, 24);
+        answer.writeUInt16BE(from.port ^ 0x2112, 26);
+        answer.writeUInt32BE((0xc0000201 ^ 0x2112a442) >>> 0, 28); // 192.0.2.1: nobody's
+        stun.send(answer, from.port, from.address);
+    });
+    await new Promise((r) => stun.bind(0, r));
+    const here = Object.values(networkInterfaces()).flat().find((a) => a.family === 'IPv4' && !a.internal)?.address;
+    if (!here) throw new Error('this computer has no network');
+    const sides = [];
+    const start = async (room, more) => {
+        const side = await Browser.start('--use-fake-device-for-media-stream');
+        sides.push(side);
+        side.asked = 0;
+        side.answer = 'granted'; // what the player says to the browser. Headless Chrome cannot show its question: it is answered beforehand
+        side.permit = (setting) => side.send('Browser.setPermission', { permission: { name: 'microphone' }, setting, origin: home.slice(0, -1) });
+        side.called = async () => {
+            side.asked++;
+            await side.permit(side.answer);
+            await side.eval('answered()');
+        };
+        side.window = () => side.eval(`document.querySelector('.nearby')?.innerText ?? ''`);
+        await side.send('Runtime.addBinding', { name: 'question' });
+        await side.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+            const Peer = RTCPeerConnection;
+            window.RTCPeerConnection = class extends Peer {
+                constructor(c) { super(c?.iceServers ? { iceServers: [{ urls: 'stun:${here}:${stun.address().port}' }] } : c); }
+                addIceCandidate(c) { return super.addIceCandidate({ ...c, candidate: c.candidate.replace(/[0-9a-f-]{36}\\.local/, crypto.randomUUID() + '.local') }); }
+            };
+            const media = navigator.mediaDevices, ask = media?.getUserMedia.bind(media);
+            window.streams = [];
+            if (media) media.getUserMedia = async (what) => {
+                await new Promise((done) => { window.answered = done; question(JSON.stringify(what)); });
+                const stream = await ask(what);
+                streams.push(stream);
+                return stream;
+            };
+            ${more}` });
+        await side.open(home);
+        await side.eval(`localStorage.setItem('goldenbrick.config', JSON.stringify({ skipMovies: true }))`);
+        await side.open(`${home}?stay&env=LR2_GFX_NOPRESENT=1&args=${encodeURIComponent(['/netroom', room, '/netlog', '/dev/stdout'].join())}`);
+        await side.click('Run Plus');
+        return side;
+    };
+    try {
+        const one = await start('host', host);
+        const code = () => one.logs.map((l) => / room ([A-Z0-9]{6}), number 1/.exec(l)?.[1]).find(Boolean);
+        await one.waitFor(code, 'a room code', 40);
+        await play(one, await start(code(), join));
+    } finally {
+        stun.close();
+        await Promise.all(sides.map((s) => s.stop()));
+    }
+}
+const HIDDEN = 'browser hides the address';
+const isOpen = (side) => side.until(`document.querySelector('.nearby')?.innerText.includes(${JSON.stringify(HIDDEN)})`, 30);
+const together = (one, two) => Promise.all([one.said('connected with player 2', 25), two.said('connected with player 1', 25)]).catch(async (e) => {
+    throw new Error(`${e.message}\n -- the joiner: asked ${two.asked}, "${await two.window()}"\n  ${two.logs.slice(-8).join('\n  ')}`);
+});
+const quiet = async (side) => {
+    expect(await side.eval(`streams.length === 1 && streams[0].getTracks().every((t) => t.readyState === 'ended')`), 'the microphone is still on');
+    expect(!(await side.window()), 'the window is still there');
+};
+const key = (side, name) => side.send('Input.dispatchKeyEvent', { type: 'keyDown', key: name, code: name });
+
+// The joiner takes longer to answer than the room waits for anybody, allows it by key, and the two connect. The opener's window goes by itself.
+tests.nearby = (b, { home }) => apart(b, home, async (one, two) => {
+    await Promise.all([isOpen(one), isOpen(two)]);
+    await sleep(25000); // past the 30 s after which the opener lets go of a silent caller
+    expect(!one.asked && !two.asked, 'asked without the button');
+    expect(await isOpen(two) === undefined && two.logs.every((l) => !/no way to number/.test(l)), 'the time ran out');
+    await key(two, 'ArrowRight');
+    expect(await two.eval('document.activeElement.textContent') === 'Not now', 'the arrow does not move');
+    await key(two, 'ArrowRight');
+    await key(two, 'Enter');
+    await together(one, two);
+    await quiet(two);
+    expect(two.asked === 1 && !one.asked && !(await one.window()), 'the opener was troubled');
+});
+
+// The opener's browser has it blocked: how to unblock. The moment it is allowed there, the two connect.
+tests.nearbyblocked = (b, { home }) => apart(b, home, async (one, two) => {
+    await Promise.all([isOpen(one), isOpen(two)]);
+    one.answer = 'denied';
+    await sleep(600);
+    const [x, y] = await one.eval(`(() => { const r = document.querySelector('.nearby .yes').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    for (const type of ['mousePressed', 'mouseReleased']) await one.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+    await one.until(`document.querySelector('.nearby')?.innerText.includes('Click the icon')`, 10);
+    await one.permit('granted');
+    await together(one, two);
+    expect(!(await one.window()) && !(await two.window()) && !two.asked, 'a window is still there');
+});
+
+// "Not now", by pad: nothing is asked, the game says why it failed. A side that has the permission already is not asked.
+tests.nearbynot = (b, { home }) => {
+    const pad = `window.pad = { id: 'a pad', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; navigator.getGamepads = () => [pad];`;
+    // nothing gets through, whatever is allowed
+    const wall = `const lost = RTCPeerConnection.prototype.addIceCandidate; RTCPeerConnection.prototype.addIceCandidate = async function (c) { if (c.candidate.includes('.local')) return lost.call(this, c); return Peer.prototype.addIceCandidate.call(this, { ...c, candidate: c.candidate.replace(/^(\\S+ \\S+ \\S+ \\S+) \\S+ \\d+/, '$1 192.0.2.7 40009') }); };`;
+    return apart(b, home, async (one, two) => {
+        await one.permit('granted');
+        await isOpen(two);
+        await sleep(600);
+        await two.eval('pad.buttons[15].pressed = true'); // to the right
+        await two.until(`document.activeElement.textContent === 'Not now'`, 5);
+        await two.eval('pad.buttons[15].pressed = false');
+        await sleep(200);
+        await two.eval('pad.buttons[0].pressed = true');
+        await two.until(`!document.querySelector('.nearby')`, 5);
+        expect(await two.eval('navigator.getGamepads().length') === 0, 'the game sees the button that closed the window');
+        await two.eval('pad.buttons[0].pressed = false');
+        await two.until('navigator.getGamepads().length === 1', 5);
+        await two.said('no connection to number 1', 30);
+        await sleep(3000);
+        expect(!one.asked && !two.asked && !(await two.window()) && !(await one.window()), 'asked all the same');
+    }, wall, pad + wall);
 };
 
 // Keys (platform/Replay.h): 1 PLAYER, a new adventure with the first driver and the car as it is, as far as the first world;

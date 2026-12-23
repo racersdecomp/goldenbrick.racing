@@ -12,5 +12,7 @@ export const toast = writable('');
 export const game = writable({ state: 'idle' });
 // A movie on its way while the game waits: progress 0..1, else null
 export const movie = writable(null);
+// The window about the hidden address (core/nearby.js): device and step (offer, asking, blocked, once, none), else null
+export const nearby = writable(null);
 // Offline: busy, progress, ready, text of an error
 export const offline = writable({ busy: false, ready: false, progress: 0, error: '' });

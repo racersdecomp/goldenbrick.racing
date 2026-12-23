@@ -11,6 +11,7 @@
     import EditSavePage from './lib/EditSavePage.svelte';
     import GameView from './lib/GameView.svelte';
     import CrashOverlay from './lib/CrashOverlay.svelte';
+    import NearbyWindow from './lib/NearbyWindow.svelte';
     import Notices from './lib/Notices.svelte';
 
     loadConfig();
@@ -56,5 +57,6 @@
 {/if}
 
 <GameView />
+<NearbyWindow />
 <CrashOverlay />
 <Notices />

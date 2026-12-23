@@ -148,7 +148,7 @@ site are offered the other one as an update.
 - `node site.mjs test bucket`: what the bucket keeps and deletes, with made-up game files, broken off at every step; a minute, no `dist/` or `game/` needed.
 - `node site.mjs test saves`: the save format, the move out of the old databases and the backups; a few seconds, nothing else needed.
   `LR2_SAVES=FOLDER` adds saves that the game made.
-- `node site.mjs test [classic|plus|fullscreen|asyncify|online|hidden|migrate|backup|move|moved|shared|offline]` (several with commas; without a name: the above and all of these): first and second visit, saves, movies on demand, picture sizes, the crash page, a race through a
+- `node site.mjs test [classic|plus|fullscreen|asyncify|online|hidden|nearby|nearbyblocked|nearbynot|migrate|backup|move|moved|shared|offline]` (several with commas; without a name: the above and all of these): first and second visit, saves, movies on demand, picture sizes, the crash page, a race through a
   room, offline with the servers gone, an update, and of the saves: the old databases, the Saves page, copy and move there and in Plus, and an adventure begun in Plus, edited, and continued in Classic.
 - In racers2-plus, with `local` running: `python3 tools/web_replay.py race --plus --site plus --port 8788` (and `--site classic --native-of ../racers2-portable`): the site's game against the
   native Linux build, every frame.
@@ -160,6 +160,9 @@ site are offered the other one as an update.
   where it was. Parts are named after the SHA-256 of their contents, which the page checks, and kept in the browser's cache storage.
 - **Movies** come when the game opens them (`Module.bringMovie`, [WEB.md](https://github.com/racersdecomp/racers2-plus/blob/main/WEB.md)); while one of the three at the start plays, the next is fetched.
 - **Saves**: [below](#saves). They belong to the address, so the site has only one (no `www`).
+- **Two players on one network** (`src/core/nearby.js`, `src/lib/NearbyWindow.svelte`): browsers hide the local address from a page that may not use the microphone. When that keeps two
+  from connecting, the game says so and the page offers the permission; the stream ends at once. Tried in Chrome and Firefox 162; Safari not.
+  ([NETWORKING.md](https://github.com/racersdecomp/racers2-plus/blob/main/NETWORKING.md) "Two players on one network")
 - **Picture**: Plus follows the window. Otherwise the picture's size is fixed at the start and the page scales it (`plan` in `src/core/config.js`).
 - **Offline** (`src-sw/sw.js`, `src/core/offline.js`): the service worker keeps the pages; programs are kept once used, all with "Download everything".
 - **Isolation headers** are in `public/_headers` and the Worker. The game has no threads and does not need them yet.

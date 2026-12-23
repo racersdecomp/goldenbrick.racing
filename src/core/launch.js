@@ -3,6 +3,7 @@ import { get } from 'svelte/store';
 import { config, game, movie, toast } from '../stores.js';
 import { fitted, plan, saveConfig } from './config.js';
 import { gameList, readGame, readMovie } from './files.js';
+import { askForAddress, askNoMore } from './nearby.js';
 import { keep } from '../saves/keeper.js';
 import { alone, Busy } from '../saves/store.js';
 import { programFor, suspends } from './programs.js';
@@ -138,6 +139,8 @@ export async function launch(version) {
         printErr: say,
         locateFile: (name) => (name.endsWith('.wasm') ? program.wasm : name),
         onAbort: crash,
+        askForAddress,
+        askNoMore,
         // The game's static constructors read its files: they must be there before the program starts.
         preRun: [() => {
             Module.addRunDependency('game');

@@ -12,7 +12,8 @@
         <dt>Plus</dt><dd>Wide screen, online races, more vehicles, a tour</dd>
         <dt>Needs</dt><dd>Chrome or Edge on a computer; a keyboard or a gamepad</dd>
         <dt>Saved games</dt><dd>Kept in this browser. Clearing its data for this site deletes them.</dd>
-        <dt>Online</dt><dd>The players in a room can learn each other's network addresses.</dd>
+        <dt>Online</dt><dd>The players in a room can learn each other's network addresses. Two on one network may be asked to allow the microphone, which lets
+            their browsers connect; no sound is recorded or sent.</dd>
     </dl>
 </article>
 
