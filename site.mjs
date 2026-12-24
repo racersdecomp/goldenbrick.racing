@@ -2,12 +2,14 @@
 // goldenbrick.racing from this computer. README.md has the whole procedure.
 //
 //   node site.mjs pack --game DIR      the installed game's folder -> game/ (compressed; never in git)
-//   node site.mjs build [--classic DIR] [--plus DIR] [--no-compile]
-//                                      both web builds (the checkouts racers2-portable and racers2-plus beside this one), then dist/
+//   node site.mjs build [--classic DIR] [--plus DIR] [--no-compile] [--no-linux]
+//                                      both web builds (the checkouts racers2-portable and racers2-plus beside this one) and Plus's Linux package,
+//                                      then dist/; --no-linux leaves the package out, and that cannot be deployed
 //   node site.mjs local [--port 8788] [--rooms-port 8787]
 //                                      all of it on this computer, in Cloudflare's own runtime: no account, nothing leaves the machine
 //   node site.mjs test [NAME]          the bucket's bookkeeping (tools/bucket_test.mjs), then dist/ and game/ in headless Chrome
-//                                      (tools/test.mjs; several names with commas). NAME bucket or saves (tools/saves_test.mjs): that alone, without either
+//                                      (tools/test.mjs; several names with commas). NAME bucket, saves (tools/saves_test.mjs) or linux
+//                                      (tools/linux_test.mjs, needs dist/): that alone
 //   node site.mjs deploy [--only game,rooms,site]     to Cloudflare; can be run again after a failure
 //   node site.mjs game-back | game-forward [--local]  the previous game files live, or the newest again (tools/bucket.mjs)
 //   --plus DIR also says where the room service (rooms/) and the test's Chrome are, for local, test and deploy
@@ -16,6 +18,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { verifyDist } from './tools/linux.mjs';
 import { publish, runWrangler, turn, wranglerStore } from './tools/bucket.mjs';
 
 const site = import.meta.dirname, beside = path.dirname(site);
@@ -24,7 +27,7 @@ const { values: opt, positionals: [command, target] } = parseArgs({
     allowPositionals: true,
     options: {
         game: { type: 'string' }, classic: { type: 'string', default: path.join(beside, 'racers2-portable') },
-        plus: { type: 'string', default: path.join(beside, 'racers2-plus') }, 'no-compile': { type: 'boolean' }, port: { type: 'string', default: '8788' },
+        plus: { type: 'string', default: path.join(beside, 'racers2-plus') }, 'no-compile': { type: 'boolean' }, 'no-linux': { type: 'boolean' }, port: { type: 'string', default: '8788' },
         'rooms-port': { type: 'string', default: '8787' }, only: { type: 'string', default: 'game,rooms,site' },
         local: { type: 'boolean' }, 'persist-to': { type: 'string' },
     },
@@ -91,7 +94,10 @@ export function startLocal(port, roomsPort, output = 'inherit') {
 function deploy() {
     const only = opt.only.split(',');
     if (only.some((o) => !['game', 'rooms', 'site'].includes(o))) die('--only takes game, rooms, site');
-    if (only.includes('site')) haveBuild();
+    if (only.includes('site')) {
+        haveBuild();
+        verifyDist(); // the same Plus for Linux and the web, or nothing goes up
+    }
     if (only.includes('game')) haveList();
     const service = only.includes('rooms') && rooms();
     loggedIn();
@@ -116,7 +122,10 @@ const main = {
             const python = process.platform === 'win32' ? 'python' : 'python3';
             if (!opt['no-compile'] && spawnSync(python, ['tools/web.py', 'build'], { cwd: dir, stdio: 'inherit' }).status) die(`the web build in ${dir}`);
         }
-        await (await import('./tools/build.mjs')).build(checkouts);
+        const linux = !opt['no-linux'];
+        if (linux && !opt['no-compile'] && spawnSync('python3', ['tools/linux.py', 'package', '--site'], { cwd: checkouts.plus, stdio: 'inherit' }).status)
+            die(`the Linux package in ${checkouts.plus} (on Linux only; --no-linux to go without)`);
+        await (await import('./tools/build.mjs')).build(checkouts, { linux });
     },
     local() {
         const running = startLocal(opt.port, opt['rooms-port']);
@@ -125,6 +134,10 @@ const main = {
         process.on('SIGINT', () => running.forEach((q) => q.kill()));
     },
     async test() {
+        if (!target || target === 'linux') {
+            await (await import('./tools/linux_test.mjs')).test();
+            if (target) return;
+        }
         if (!target || target === 'bucket') {
             await (await import('./tools/bucket_test.mjs')).test(WRANGLER);
             if (target) return;

@@ -1,5 +1,6 @@
 // Asks a running site for everything a player needs, and compares.
 import { createHash } from 'node:crypto';
+import { LIST, netplayOf, parse } from './linux.mjs';
 
 export async function check(address) {
     const url = (p) => new URL(p, address);
@@ -19,6 +20,17 @@ export async function check(address) {
     for (const p of programs.filter((f) => f.endsWith('.wasm'))) {
         const r = await fetch(url(p), { method: 'HEAD' });
         say(r.ok && r.headers.get('content-type') === 'application/wasm' && isolated(r), `${p}: ${r.status} ${r.headers.get('content-type')}`);
+    }
+
+    // The Linux package, asked for as an installed copy does (racers2-plus, port/linux/update.sh)
+    const as = { headers: { 'User-Agent': 'lr2-plus-linux' }, redirect: 'error' }, listed = await fetch(url(`/linux/${LIST}`), as);
+    const linux = listed.ok ? parse(await listed.text()) : {};
+    say(linux.version, `the Linux package's list: ${listed.status}`);
+    if (linux.version) {
+        const r = await fetch(url(`/linux/lr2-plus-linux.${linux.version}.tar.gz`), as), bytes = new Uint8Array(await r.arrayBuffer());
+        say(r.ok && bytes.length === Number(linux.size) && createHash('sha256').update(bytes).digest('hex') === linux.sha256, `the Linux package is whole: ${r.status}, ${bytes.length} bytes`);
+        const web = await Promise.all(programs.filter((f) => /plus-.*ranges/.test(f)).map(async (f) => netplayOf(await (await fetch(url(f))).text())));
+        say(web.length === 2 && web.every((n) => n === linux.netplay), `Linux and web can play together: netplay ${linux.netplay} and ${web.join(', ')}`);
     }
 
     const answer = await fetch(url('/data/game.json'));

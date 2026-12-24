@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { addPackage, withoutPackage } from './linux.mjs';
 
 const site = path.dirname(import.meta.dirname);
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex').slice(0, 10);
@@ -58,7 +59,7 @@ function serviceWorker(all) {
     const dist = path.join(site, 'dist');
     const files = readdirSync(dist, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())
         .map((e) => '/' + path.relative(dist, path.join(e.parentPath, e.name)).replaceAll('\\', '/'))
-        .filter((f) => !f.startsWith('/play/') && !['/_headers', '/sw.js'].includes(f)).sort();
+        .filter((f) => !/^\/(play|linux)\//.test(f) && !['/_headers', '/sw.js'].includes(f)).sort();
     const version = hash(files.map((f) => f + hash(readFileSync(path.join(dist, f)))).join() + JSON.stringify(all));
     const lists = {
         VERSION: version,
@@ -76,11 +77,15 @@ function serviceWorker(all) {
 // toolchain/ is in the main one of a checkout's worktrees
 export const toolchainOf = (dir) => path.join(path.dirname(git(dir, 'rev-parse', '--path-format=absolute', '--git-common-dir')), 'toolchain');
 
-export async function build(checkouts) {
+const commitOf = (dir) => git(dir, 'describe', '--always', '--dirty', '--exclude=*');
+
+export async function build(checkouts, { linux = true } = {}) {
     const all = programs(checkouts);
+    if (linux) addPackage(checkouts.plus, commitOf(checkouts.plus), ['plus-jspi', 'plus-asyncify'].map((id) => path.join(site, 'public', all[id].ranges)));
+    else withoutPackage();
     licences(checkouts.plus, toolchainOf(checkouts.plus));
     process.env.SITE_BUILD = [new Date().toISOString().slice(0, 10),
-        ...Object.entries({ ...checkouts, site }).map(([v, dir]) => `${v} ${git(dir, 'describe', '--always', '--dirty', '--exclude=*')}`)].join(' · ');
+        ...Object.entries({ ...checkouts, site }).map(([v, dir]) => `${v} ${commitOf(dir)}`)].join(' · ');
     const vite = await import('vite');
     await vite.build({ root: site, configFile: path.join(site, 'vite.config.js'), logLevel: 'warn' });
     serviceWorker(all);
