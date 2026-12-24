@@ -83,14 +83,15 @@ export function watchTouch() {
     }
     if (navigator.audioSession) navigator.audioSession.type = 'playback'; // iPhone: heard with the ring switch off, as other games
     stayAwake();
+    document.addEventListener('visibilitychange', stayAwake); // it is taken away with the page
     return answer;
 }
 
 async function stayAwake() {
+    if (document.visibilityState !== 'visible') return;
     try {
         await navigator.wakeLock?.request('screen');
     } catch {
         // battery saver, or not allowed: the screen goes dark as always
     }
-    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && stayAwake(), { once: true });
 }

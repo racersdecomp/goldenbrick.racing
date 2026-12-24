@@ -277,10 +277,11 @@ async function toRace(b) {
     await b.until(`window.set === ${MENU}`);
     await sleep(2000);
     await b.tap('ok');
-    await sleep(1200);
+    await sleep(3000); // the next menu opens; "down" before that would lead into the adventure
     await b.tap('down');
+    await sleep(500);
     for (const end = Date.now() + 30000; Date.now() < end && await b.eval('set') !== RACE; await sleep(800)) await b.tap('ok');
-    await b.until(`set === ${RACE}`, 5);
+    expect(await b.eval('set') === RACE, 'the menus did not lead into a race');
 }
 
 // On a phone, both versions: from the menu into a race and out of it, by touch alone; two fingers; a key puts the controls away and a finger brings them back
@@ -309,12 +310,15 @@ for (const version of ['classic', 'plus']) {
             await b.tap('ok');
             await sleep(300);
         }
-        await b.until(`set === ${RACE}`, 5);
+        expect(await b.eval('set') === RACE, 'the pause does not end');
         await key(b, 'KeyP');
         await b.until(`!document.querySelector('.touch') && held === 0`, 5);
         await b.finger(1, 400, 200);
         await b.lift(1);
-        await b.until(`!!document.querySelector('.touch .go')`, 5);
+        await b.until(`!!document.querySelector('.touch .go')`, 5).catch(async (e) => {
+            if (process.env.LR2_PICTURES) writeFileSync(process.env.LR2_PICTURES + '/' + version + '.png', Buffer.from((await b.send('Page.captureScreenshot')).result.data, 'base64'));
+            throw new Error('the controls do not come back: ' + await b.eval(`JSON.stringify([set, held, document.querySelector('.touch')?.className, performance.now()])`));
+        });
         await b.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); // held upright
         await b.until(`(() => { const r = Module.canvas.getBoundingClientRect(), go = document.querySelector('.go').getBoundingClientRect(); return r.top === 0 && r.bottom < 300 && go.top > r.bottom && go.right <= innerWidth; })()`, 10);
         expect(!b.logs.some((l) => /^crashed|Uncaught/.test(l)), 'an error');
