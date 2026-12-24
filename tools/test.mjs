@@ -166,8 +166,9 @@ const tests = {
         await b.until('Module.canvas.width === 2400 && Module.canvas.height === 1000');
         await sleep(3000);
         expect(data(b).length === list.parts.length, 'a movie was fetched, although they are to be skipped');
-        await b.eval(`Module.onAbort('a test')`);
+        await b.eval(`{ const e = new WebAssembly.RuntimeError('a test'); e.stack = 'f@lr2.wasm:1'; Module.onAbort(e); }`); // as Firefox's: no message in it
         await b.until(`document.body.textContent.includes('The game stopped')`);
+        expect(await b.eval(`/RuntimeError: a test\\nf@/.test(document.querySelector('pre').textContent)`), 'the crash page leaves out what went wrong');
         await b.click('Back to the start');
         await b.until(`!!document.querySelector('.brick')`);
     },
