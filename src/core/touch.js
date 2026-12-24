@@ -20,7 +20,7 @@ const down = new Map(); // name -> { since, seen (the frame in which the game sa
 // the frame that saw it first and of the next. A frame begins with the first look after the browser has drawn, which may be more than once.
 let frame = 1, drawn = false;
 const typed = []; // letters of a room's code or the player's name, { name, seen }: one after the other, each for two frames and then one without, however fast they are typed
-let steer = 0;
+let steer = 0, climb = 0;
 
 export function press(name) {
     if (name in HELD) down.set(name, { since: performance.now(), seen: 0, over: false });
@@ -34,11 +34,12 @@ export function release(name) {
 }
 
 export const wheel = (value) => (steer = Math.max(-1, Math.min(1, value)));
+export const lean = (value) => (climb = value); // the same thumb up, 1, or down, -1: the arrows' bits, which only something that flies minds
 
 export function letGo() {
     down.clear();
     typed.length = 0;
-    steer = 0;
+    steer = climb = 0;
 }
 
 function answer(number) {
@@ -52,6 +53,7 @@ function answer(number) {
     }
     if (!now.shown) return 0;
     let bits = ((Math.round(steer * 127) & 0xff) << 21) | SHOWN | (matchMedia('(orientation: portrait)').matches ? 0 : COVERS);
+    if (climb) bits |= climb > 0 ? HELD.up : HELD.down;
     if (typed.length && frame > (typed[0].seen ||= frame) + 2) typed.shift();
     if (typed.length) { // "confirm" waits for the last letter
         const { name, seen } = typed[0];

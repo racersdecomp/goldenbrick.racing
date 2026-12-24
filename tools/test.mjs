@@ -325,6 +325,35 @@ for (const version of ['classic', 'plus']) {
     };
 }
 
+// Plus, a phone in Sandy Bay's world: beside the hidden plane (racers2-plus, PLUS.md "Hidden planes") by script, then by touch: the thumb climbs, banks and
+// dives, and the talk button leads back into the car
+tests.touchflight = async (b, { home }) => {
+    const keys = '6:RIGHT/D:70,6.16:UP/D:70,6.32:UP/D:70,6.48:RIGHT/D:70,6.64:LEFT/D:70,6.8:DOWN/D:70,6.96:DOWN/D:70,7.12:LEFT/D:70,9:ENTER/D,10:DOWN/D,11:ENTER/D,14.5:ENTER/D,16.5:ENTER/D,18.5:ENTER/D,20.5:ENTER/D,22.5:ENTER/D,24.5:ENTER/D,26.5:ENTER/D,28.5:ENTER/D,30.5:ENTER/D';
+    await phone(b);
+    await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `(function wait() { const M = window.Module; if (!M?.preRun) return setTimeout(wait, 1);
+        M.preRun.push(() => M.FS.writeFile('/actions.txt', 'teleport 31500 -37800 2600 31500 0\\n')); })()` });
+    await b.open(home);
+    await b.eval(`localStorage.setItem('goldenbrick.config', JSON.stringify({ skipMovies: true }))`);
+    const env = ['LR2_REPLAY=/replay.txt', `LR2_REPLAY_KEYS=${keys}`, 'LR2_REPLAY_FRAMES=20000', 'LR2_REPLAY_ACTIONS=/actions.txt', 'LR2_REPLAY_PLANE=/plane.txt', 'LR2_REPLAY_TOUCH=1'];
+    await b.open(`${home}?stay&args=${encodeURIComponent('/foyer,/noautosave')}${env.map((e) => '&env=' + encodeURIComponent(e)).join('')}`);
+    await b.click('Run Plus');
+    // a line: time, state, mode (2: flies), x, y, z, yaw, pitch, bank
+    const now = `Module.FS.readFile('/plane.txt', { encoding: 'utf8' }).trim().split('\\n').at(-1).split(' ').map(Number)`;
+    await b.until(`${now}[2] === 2 && ${now}[4] > 30 && set === 3`, 80); // a replay takes its time
+    await b.finger(2, 170, 290);
+    await b.finger(2, 170, 240);
+    await b.until(`(held >> 19 & 3) === 1 && ${now}[7] > 0.45`, 10);
+    await b.finger(2, 220, 240);
+    await b.until(`${now}[8] > 0.5`, 10);
+    await picture(b, 'flight');
+    await b.finger(2, 170, 335);
+    await b.until(`(held >> 19 & 3) === 2 && ${now}[7] < -0.2`, 10);
+    await b.lift(2);
+    await b.until('(held >> 19 & 3) === 0', 5);
+    await b.tap('talk');
+    await b.until(`${now}[2] === 0`, 10);
+};
+
 // Two phones: one types a name and the room's code by touch, both drive by touch, and every tick is the same on both
 tests.touchonline = async (b, { home }) => {
     const other = await Browser.start();

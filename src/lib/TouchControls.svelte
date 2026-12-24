@@ -2,10 +2,10 @@
      game, whose menus take it as a mouse. -->
 <script>
     import { onMount } from 'svelte';
-    import { letGo, press, release, touch, wheel } from '../core/touch.js';
+    import { lean, letGo, press, release, touch, wheel } from '../core/touch.js';
 
     const REACH = 56; // px from the middle to full lock
-    const fingers = new Map(); // pointerId -> { zone x } or { kept, now }
+    const fingers = new Map(); // pointerId -> { x, y } or { kept, now }
     let held = $state([]);
     let stick = $state(null); // { x, y, at }: where the thumb went down, and how far it has moved
     let full = $state(false);
@@ -31,7 +31,7 @@
         e.preventDefault();
         if (e.target.closest('.wheel')) {
             if (stick) return;
-            fingers.set(e.pointerId, { x: e.clientX });
+            fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
             stick = { x: e.clientX, y: e.clientY, at: 0, id: e.pointerId };
             return;
         }
@@ -50,6 +50,11 @@
             stick = { ...stick, x: f.x, at };
             const way = Math.abs(at) / REACH;
             wheel(way < 0.12 ? 0 : (Math.sign(at) * (way - 0.12)) / 0.88);
+            if ($touch.set === 'explore') {
+                const up = f.y - e.clientY;
+                if (Math.abs(up) > REACH) f.y = e.clientY + Math.sign(up) * REACH;
+                lean(Math.abs(up) > REACH * 0.45 ? Math.sign(up) : 0);
+            }
             return;
         }
         const name = under(e);
@@ -65,6 +70,7 @@
         if (f.x !== undefined) {
             stick = null;
             wheel(0);
+            lean(0);
         } else count();
     }
 
