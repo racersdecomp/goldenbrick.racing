@@ -39,6 +39,7 @@
 <div class="pages">
     <Button label="Configuration" color="blue" onclick={() => navigateTo('configure')} />
     <Button label="Read Me" color="green" onclick={() => navigateTo('read-me')} />
+    <Button label="Download" color="red" onclick={() => navigateTo('download')} />
     <Button label="Saves" onclick={() => navigateTo('saves')} />
 </div>
 {#if classic}<p class="classic">Classic plays save {classic.slot}: {classic.text}</p>{/if}
@@ -58,7 +59,6 @@
     }
     header p { margin: 6px 0 0; color: var(--text-2); font-size: 1.1rem; }
     .versions, .pages { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; width: min(600px, 100%); }
-    .pages { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
     .invite { display: grid; gap: 14px; width: min(600px, 100%); box-sizing: border-box; padding: 18px 22px 22px; text-align: center; background: var(--panel); border: 2px solid var(--gold); border-radius: 12px; }
     .invite p { margin: 0; font-size: 1.1rem; }
     .invite b { letter-spacing: 0.12em; }

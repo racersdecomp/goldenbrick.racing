@@ -7,6 +7,7 @@
     import MainPage from './lib/MainPage.svelte';
     import ConfigurePage from './lib/ConfigurePage.svelte';
     import ReadMePage from './lib/ReadMePage.svelte';
+    import DownloadPage from './lib/DownloadPage.svelte';
     import LicencesPage from './lib/LicencesPage.svelte';
     import SavesPage from './lib/SavesPage.svelte';
     import EditSavePage from './lib/EditSavePage.svelte';
@@ -39,6 +40,8 @@
             <ConfigurePage />
         {:else if $currentPage === 'read-me'}
             <ReadMePage />
+        {:else if $currentPage === 'download'}
+            <DownloadPage />
         {:else if $currentPage === 'licences'}
             <LicencesPage />
         {:else if $currentPage === 'saves'}

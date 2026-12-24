@@ -22,7 +22,7 @@ git clone https://github.com/racersdecomp/racers2-portable.git
 git clone https://github.com/racersdecomp/racers2-plus.git
 git clone https://github.com/racersdecomp/goldenbrick.racing.git
 (cd racers2-portable && python3 -I tools/fetch_portable_toolchain.py --web)     # Emscripten, SDL, Node.js, Chrome for the tests
-(cd racers2-plus && python3 -I tools/fetch_portable_toolchain.py --web --linux --online)     # and what the Linux package needs
+(cd racers2-plus && python3 -I tools/fetch_portable_toolchain.py --web --linux --online)     # and what the packages need
 export PATH=$PWD/racers2-plus/toolchain/node/bin:$PATH                         # or a Node.js of your own, 22.12 or newer
 cd goldenbrick.racing
 npm ci
@@ -31,7 +31,7 @@ node site.mjs build
 node site.mjs local                                                            # http://127.0.0.1:8788/
 ```
 
-Not on Linux: `build --no-linux`, for everything but a deploy. Checkouts elsewhere: `build --classic DIR --plus DIR`, and `--plus DIR` for `local`, `test` and `deploy` too (the room service and the test's Chrome are there). `LR2_BROWSER`: another Chrome.
+Not on Linux: `build --no-packages`, for everything but a deploy. Checkouts elsewhere: `build --classic DIR --plus DIR`, and `--plus DIR` for `local`, `test` and `deploy` too (the room service and the test's Chrome are there). `LR2_BROWSER`: another Chrome.
 
 ## Putting it on Cloudflare
 
@@ -54,7 +54,7 @@ npx wrangler login --device          # shows an address and a code: open it in a
 
 ```
 node site.mjs pack --game "/path/of/the/installed/game"      # 2 to 3 minutes
-node site.mjs build                                          # both web builds and the Linux package, then dist/
+node site.mjs build                                          # both web builds and the packages for Linux and Windows, then dist/
 node site.mjs test                                           # optional: a minute and a half, headless Chrome
 ```
 
@@ -99,9 +99,9 @@ Desktop games use the same rooms: `wss://rooms.goldenbrick.racing` is built in (
 | The room service at another address | `ROOMS` in `wrangler.toml` and `deploy --only site`, or the variable in the dashboard (the next deploy puts the file's value back). The game is not built again. |
 | The room service off | `ROOMS = ""`: ONLINE says it is not set up |
 | Other game files | `pack`, `deploy --only game`. The bucket keeps them and the ones before; older ones are deleted ("Going back"). |
-| Linux and the Steam Deck | Nothing: the package goes up with the site, and installed copies fetch it at their next start ("The Linux package"). |
+| Linux, the Steam Deck, Windows | Nothing: the packages go up with the site, and installed copies fetch them at their next start ("The packages"). |
 | Down | `npx wrangler delete`, `npx wrangler delete --config ../racers2-plus/rooms/wrangler.toml`, the bucket in the dashboard |
-| Cost | Files of `dist/` are free, the Linux package among them (one file of 4.2 MB, of 25 MiB allowed; no Worker request, no R2). The Worker answers `/config.json` and `/data/`: some 10 requests for a first visit, 2 for later ones, of 100,000 a day in the free plan (from Cloudflare's documentation). R2 does not charge for traffic. |
+| Cost | Files of `dist/` are free, the packages among them (4.2 and 4.3 MB, of 25 MiB allowed for a file; some 30 files of 20,000; no Worker request, no R2). The Worker answers `/config.json` and `/data/`: some 10 requests for a first visit, 2 for later ones, of 100,000 a day in the free plan (from Cloudflare's documentation). R2 does not charge for traffic. |
 
 ## Going back
 
@@ -126,8 +126,8 @@ node site.mjs check
 
 `--local` does the same to the bucket of `node site.mjs local`.
 
-**The Linux package** goes back with the site: it is part of `dist/`, so `wrangler rollback` brings back the pages, web programs, package and list of one
-deploy, and installed copies follow at their next start. `game-back` has nothing to do with it. Only a rollback to a deploy from before 2026-12-24's package leaves them
+**The packages** go back with the site: they are part of `dist/`, so `wrangler rollback` brings back the pages, web programs, packages and lists of one
+deploy, and installed copies follow at their next start. `game-back` has nothing to do with it. Only a rollback to a deploy from before a package was there leaves its copies
 where they are (there is no list then), with a netplay version that the site may not have.
 
 **The site and the room service** (not yet tried: it needs the account). Cloudflare keeps earlier versions of a Worker:
@@ -151,10 +151,11 @@ site are offered the other one as an update.
 `copy(lr2Perf.report())`: the numbers are then on their clipboard ([WEB.md](https://github.com/racersdecomp/racers2-plus/blob/main/WEB.md) "Measuring").
 
 - `node site.mjs test bucket`: what the bucket keeps and deletes, with made-up game files, broken off at every step; a minute, no `dist/` or `game/` needed.
-- `node site.mjs test linux`: what `deploy` refuses of the Linux package; seconds, needs `dist/`. The updating itself: `tools/update_test.py` in racers2-plus.
+- `node site.mjs test packages`: what `deploy` refuses of the packages; seconds, needs `dist/`. The updating itself: `tools/update_test.py` and `tools/update_windows_test.py` in
+  racers2-plus (`--site http://127.0.0.1:8788` with `local` running: the very files that the site gives out).
 - `node site.mjs test saves`: the save format, the move out of the old databases and the backups; a few seconds, nothing else needed.
   `LR2_SAVES=FOLDER` adds saves that the game made.
-- `node site.mjs test [classic|plus|fullscreen|asyncify|online|touchclassic|touchplus|touchflight|touchonline|hidden|nearby|nearbyblocked|nearbynot|invite|share|migrate|backup|move|moved|profile|shared|stale|offline]` (several with commas; without a name: the above and all of these): first and second visit, saves, movies on demand, picture sizes, the crash page, a race through a
+- `node site.mjs test [download|classic|plus|fullscreen|asyncify|online|touchclassic|touchplus|touchflight|touchonline|hidden|nearby|nearbyblocked|nearbynot|invite|share|migrate|backup|move|moved|profile|shared|stale|offline]` (several with commas; without a name: the above and all of these): first and second visit, saves, movies on demand, picture sizes, the crash page, a race through a
   room, a phone's controls (real touches: into a race and out, a room's code and a name, a flight in Plus's hidden plane, two phones in a race), an invite link and the phone's share sheet (`LR2_PICTURES=FOLDER` keeps pictures of these), offline with the servers gone, an update, and of the saves: the old databases, the Saves page, copy and move there and in Plus, Plus's profile for online play beside them, and an adventure begun in Plus, edited, and continued in Classic.
 - In racers2-plus, with `local` running: `python3 tools/web_replay.py race --plus --site plus --port 8788` (and `--site classic --native-of ../racers2-portable`): the site's game against the
   native Linux build, every frame.
@@ -178,9 +179,10 @@ site are offered the other one as an update.
   over the canvas. They show on a device without a mouse or once the screen is touched, and go when a key, a mouse or a gamepad is used. There the game starts in full screen and, where the
   browser can, sideways. The front page says what the first start downloads.
 - **Offline** (`src-sw/sw.js`, `src/core/offline.js`): the service worker keeps the pages; programs are kept once used, all with "Download everything".
-- **The Linux package** (`tools/linux.mjs`): `build` makes it from the same racers2-plus as the web programs and puts it into `dist/linux/` with `latest.txt` (version, commit,
-  netplay version, size, SHA-256). `build` and `deploy` stop when its netplay version or commit is another, or when it holds anything but the program. Installed copies follow the
-  list by themselves ([LINUX.md](https://github.com/racersdecomp/racers2-plus/blob/main/LINUX.md) "Updates"); the Read Me page has the link for the first time. **So a deploy
+- **The packages** (`tools/packages.mjs`, `src/lib/DownloadPage.svelte`): `build` makes them from the same racers2-plus as the web programs and puts each into `dist/linux/` or
+  `dist/windows/` with `latest.txt` (version, commit, netplay version, size, SHA-256); beside the Linux one lie `install.sh` and `install.desktop`. `build` and `deploy` stop when the
+  netplay version or commit of one is another, or when it holds anything but the program. Installed copies follow the lists by themselves
+  ([LINUX.md](https://github.com/racersdecomp/racers2-plus/blob/main/LINUX.md) "Updates", [WINDOWS.md](https://github.com/racersdecomp/racers2-plus/blob/main/WINDOWS.md)). **So a deploy
   runs a program on players' computers**: whoever can deploy here can do that, and the SHA-256 is no protection against them. Keep the Cloudflare account safe (two-factor sign-in).
 - **Isolation headers** are in `public/_headers` and the Worker. The game has no threads and does not need them yet.
 

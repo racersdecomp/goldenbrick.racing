@@ -7,5 +7,6 @@ dist/
 /public/play/
 /src/programs.json
 /public/linux/
-/src/linux.json
+/public/windows/
+/src/packages.json
 /public/licences.txt

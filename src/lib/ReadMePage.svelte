@@ -1,6 +1,5 @@
 <script>
     import BackButton from './BackButton.svelte';
-    import linux from '../linux.json';
 </script>
 
 <BackButton />
@@ -15,11 +14,7 @@
         <dt>Saved games</dt><dd>Kept in this browser. Clearing its data for this site deletes them.</dd>
         <dt>Online</dt><dd>The players in a room can learn each other's network addresses. Two on one network may be asked to allow the microphone, which lets
             their browsers connect; no sound is recorded or sent.</dd>
-        {#if linux.file}
-            <dt>Linux</dt><dd>Plus as a program for 64-bit Linux and the Steam Deck: <a href={linux.file} download>download</a>
-                ({(linux.size / 1e6).toFixed(1)} MB). It needs your own copy of the game; README.txt in it says how to begin. It keeps itself up to date from this
-                site, which can be turned off.</dd>
-        {/if}
+        <dt>Without a browser</dt><dd>Plus as a program for the Steam Deck, Linux and Windows: <a href="#download">Download</a></dd>
     </dl>
 </article>
 

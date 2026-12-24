@@ -132,6 +132,37 @@ const data = (b) => b.requests.filter((r) => r.startsWith('/data/') && r.endsWit
 const names = (parts) => parts.map((p) => `/data/${p.name}.br`);
 
 const tests = {
+    // the Download page: from the front page, what it links to, a phone's width, back; and by its own address
+    async download(b, { home }) {
+        await b.open(home);
+        await b.click('Download');
+        await b.until(`document.querySelector('h1')?.textContent === 'Download' && location.hash === '#download'`);
+        const links = await b.eval(`[...document.querySelectorAll('article a')].map((a) => a.href)`);
+        for (const [what, type] of [['/linux/lr2-plus-linux.', /./], ['/linux/install.sh', /^text\/plain/], ['/linux/install.desktop', /desktop/], ['/windows/lr2-plus-windows.', /zip/]]) {
+            const link = links.find((l) => new URL(l).pathname.startsWith(what));
+            expect(link, `no link to ${what}`);
+            const r = await fetch(link), bytes = new Uint8Array(await r.arrayBuffer());
+            expect(r.ok && bytes.length && type.test(r.headers.get('content-type') ?? ''), `${link}: ${r.status} ${r.headers.get('content-type')}`);
+            if (what.endsWith('.sh')) expect(new TextDecoder().decode(bytes).startsWith('#!/bin/sh'), 'install.sh is something else');
+        }
+        const command = await b.eval(`document.querySelector('.command code').textContent`);
+        expect(command === 'curl -fsSL https://goldenbrick.racing/linux/install.sh | sh', command);
+        await b.eval(`document.documentElement.scrollTop = 0`);
+        await picture(b, 'download');
+        await b.send('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 1, mobile: true });
+        expect(await b.eval('document.documentElement.scrollWidth <= innerWidth'), 'wider than a phone');
+        await picture(b, 'download-phone');
+        await b.click('Back');
+        await b.until(`document.querySelector('h1')?.textContent === 'Golden Brick Racing'`);
+        await picture(b, 'front-phone');
+        await b.send('Emulation.clearDeviceMetricsOverride');
+        await picture(b, 'front');
+        await b.open(home + '#read-me').catch(() => {}); // this page has no brick
+        await b.until(`document.querySelector('h1')?.textContent === 'Read Me'`);
+        await b.eval(`document.querySelector('article a[href="#download"]').click()`);
+        await b.until(`document.querySelector('h1')?.textContent === 'Download'`);
+    },
+
     // first visit: one download, the first movie when it plays, the picture's size, saves; the second visit takes nothing from the network
     async classic(b, { home }) {
         await b.open(home);
