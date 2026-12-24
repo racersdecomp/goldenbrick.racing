@@ -673,7 +673,8 @@ const SKIP = `localStorage.setItem('goldenbrick.config', JSON.stringify({ skipMo
 async function openRoom(side, home) {
     await side.open(home);
     await side.eval(SKIP);
-    await side.open(`${home}?stay&args=${LOG},/netroom,host`);
+    // without pictures nothing is drawn: beside other tests a frame can take longer than a key is down
+    await side.open(`${home}?stay${process.env.LR2_PICTURES ? '' : '&env=LR2_GFX_NOPRESENT=1'}&args=${LOG},/netroom,host`);
     await side.click('Run Plus');
     const code = () => side.logs.map((l) => / room ([A-Z0-9]{6}), number 1/.exec(l)?.[1]).find(Boolean);
     await side.waitFor(code, 'a room code', 40);
@@ -684,7 +685,7 @@ async function openRoom(side, home) {
 const invited = (side) => side.eval(`document.querySelector('.invite')?.innerText ?? ''`);
 const hold = async (side, name) => {
     await key(side, name);
-    await sleep(150);
+    await sleep(250);
     await side.send('Input.dispatchKeyEvent', { type: 'keyUp', key: name, code: name });
     await sleep(500);
 };
@@ -784,6 +785,9 @@ async function stale(b, { home }) {
             await b.until(`!!document.querySelector('.update')`, 40);
             await sleep(700);
             await picture(b, 'site-update');
+            await host.until(`document.querySelector('.update')?.innerText.includes('closes this room')`, 20); // alone in it: asked too
+            await key(host, 'Escape');
+            await host.until(`!document.querySelector('.update')`, 5);
             await b.eval('window.before = true');
             await key(b, 'Enter');
             await b.until(`!window.before && document.querySelector('.invite')?.innerText.includes('${code}')`, 20);
