@@ -14,7 +14,6 @@
         <dt>Saved games</dt><dd>Kept in this browser. Clearing its data for this site deletes them.</dd>
         <dt>Online</dt><dd>The players in a room can learn each other's network addresses. Two on one network may be asked to allow the microphone, which lets
             their browsers connect; no sound is recorded or sent.</dd>
-        <dt>Without a browser</dt><dd>Plus as a program for the Steam Deck, Linux and Windows: <a href="#download">Download</a></dd>
     </dl>
 </article>
 

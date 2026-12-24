@@ -7,15 +7,5 @@
   Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' wss: ws://127.0.0.1:*; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
 /play/*
   Cache-Control: public, max-age=31536000, immutable
-/linux/latest.txt
-  Cache-Control: no-cache
-/windows/latest.txt
-  Cache-Control: no-cache
-/linux/install.sh
-  Cache-Control: no-cache
-  Content-Type: text/plain; charset=utf-8
-/linux/install.desktop
-  Cache-Control: no-cache
-  Content-Type: application/x-desktop
 /assets/*
   Cache-Control: public, max-age=31536000, immutable

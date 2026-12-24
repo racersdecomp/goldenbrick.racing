@@ -1,6 +1,6 @@
 import { writable } from 'svelte/store';
 
-const PAGES = ['configure', 'read-me', 'download', 'licences', 'saves', 'edit-save'];
+const PAGES = ['configure', 'read-me', 'licences', 'saves', 'edit-save'];
 export const pageForHash = (hash) => (PAGES.includes(hash.slice(1)) ? hash.slice(1) : 'main');
 
 export const currentPage = writable(pageForHash(location.hash));

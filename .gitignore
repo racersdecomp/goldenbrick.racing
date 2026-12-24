@@ -6,7 +6,4 @@ dist/
 # made by site.mjs build
 /public/play/
 /src/programs.json
-/public/linux/
-/public/windows/
-/src/packages.json
 /public/licences.txt

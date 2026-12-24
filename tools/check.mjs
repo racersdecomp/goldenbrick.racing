@@ -1,6 +1,5 @@
 // Asks a running site for everything a player needs, and compares.
 import { createHash } from 'node:crypto';
-import { LIST, netplayOf, packageFile, parse, SYSTEMS } from './packages.mjs';
 
 export async function check(address) {
     const url = (p) => new URL(p, address);
@@ -20,19 +19,6 @@ export async function check(address) {
     for (const p of programs.filter((f) => f.endsWith('.wasm'))) {
         const r = await fetch(url(p), { method: 'HEAD' });
         say(r.ok && r.headers.get('content-type') === 'application/wasm' && isolated(r), `${p}: ${r.status} ${r.headers.get('content-type')}`);
-    }
-
-    // The packages, asked for as an installed copy does (racers2-plus, port/linux/update.sh and port/windows/start.cpp)
-    const web = await Promise.all(programs.filter((f) => /plus-.*ranges/.test(f)).map(async (f) => netplayOf(await (await fetch(url(f))).text())));
-    for (const [system, { title, name, beside }] of Object.entries(SYSTEMS)) {
-        const as = { headers: { 'User-Agent': name }, redirect: 'error' }, listed = await fetch(url(`/${system}/${LIST}`), as);
-        const list = listed.ok ? parse(await listed.text()) : {};
-        say(list[name] === '1', `the ${title} package's list: ${listed.status}`);
-        for (const file of beside) say((await fetch(url(`/${system}/${file}`), as)).ok, `/${system}/${file}`);
-        if (!list.version) continue;
-        const r = await fetch(url(`/${system}/${packageFile(system, list.version)}`), as), bytes = new Uint8Array(await r.arrayBuffer());
-        say(r.ok && bytes.length === Number(list.size) && createHash('sha256').update(bytes).digest('hex') === list.sha256, `the ${title} package is whole: ${r.status}, ${bytes.length} bytes`);
-        say(web.length === 2 && web.every((n) => n === list.netplay), `${title} and web can play together: netplay ${list.netplay} and ${web.join(', ')}`);
     }
 
     const answer = await fetch(url('/data/game.json'));
