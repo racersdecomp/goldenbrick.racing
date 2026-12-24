@@ -271,7 +271,7 @@ async function phone(b, width = 844, height = 390) {
     };
     b.tap = async (name) => { if (await b.hold(9, name)) { await sleep(90); await b.lift(9); } };
 }
-const [MENU, RACE, CODE] = [1, 2, 5]; // Platform::eTouchSet
+const [MENU, RACE, CODE, NAME] = [1, 2, 5, 6]; // Platform::eTouchSet
 const race = (n) => `(held >> ${n} & 1) === 1`; // a button of the race
 async function toRace(b) {
     await b.until(`window.set === ${MENU}`);
@@ -316,7 +316,7 @@ for (const version of ['classic', 'plus']) {
         await b.finger(1, 400, 200);
         await b.lift(1);
         await b.until(`!!document.querySelector('.touch .go')`, 5).catch(async (e) => {
-            if (process.env.LR2_PICTURES) writeFileSync(process.env.LR2_PICTURES + '/' + version + '.png', Buffer.from((await b.send('Page.captureScreenshot')).result.data, 'base64'));
+            await picture(b, version);
             throw new Error('the controls do not come back: ' + await b.eval(`JSON.stringify([set, held, document.querySelector('.touch')?.className, performance.now()])`));
         });
         await b.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); // held upright
@@ -325,7 +325,7 @@ for (const version of ['classic', 'plus']) {
     };
 }
 
-// Two phones: one types the room's code by touch, both drive by touch, and every tick is the same on both
+// Two phones: one types a name and the room's code by touch, both drive by touch, and every tick is the same on both
 tests.touchonline = async (b, { home }) => {
     const other = await Browser.start();
     const start = async (side, more) => {
@@ -350,9 +350,33 @@ tests.touchonline = async (b, { home }) => {
             await sleep(700);
         }
         if (await other.eval('set') !== CODE) {
-            if (process.env.LR2_PICTURES) writeFileSync(process.env.LR2_PICTURES + '/online.png', Buffer.from((await other.send('Page.captureScreenshot')).result.data, 'base64'));
+            await picture(other, 'online');
             throw new Error("the menus did not lead to the room's code");
         }
+        // NAME, on the same page; nothing asks for it, and it is there at the next start
+        for (let i = 0; i < 20 && await other.eval('set') !== NAME; i++) {
+            await other.finger(1, 422, 255);
+            await sleep(80);
+            await other.lift(1);
+            await sleep(700);
+        }
+        expect(await other.eval('set') === NAME, 'NAME does not lead to its letters');
+        await sleep(700); // the page opens
+        for (const letter of 'ZOE X') await other.tap(letter);
+        await picture(other, 'name');
+        await other.tap('\\b');
+        await other.tap('7');
+        await sleep(700); // the last letter has arrived
+        await other.tap('ok');
+        await other.until(`set !== ${NAME}`, 10);
+        await sleep(700);
+        await other.finger(1, 422, 183);
+        await sleep(80);
+        await other.lift(1);
+        await other.until(`set === ${CODE}`, 10);
+        const plus = await other.eval(`Module.FS.readFile('/libsdl/LEGO Media/LEGO Racers 2/Games/LEGO Racers 2/plus.cfg', { encoding: 'utf8' })`);
+        expect(/^name ZOE 7$/m.test(plus), 'the name is not kept: ' + plus);
+        await picture(other, 'door');
         for (const letter of code()) {
             await other.tap(letter);
         }
@@ -369,7 +393,7 @@ tests.touchonline = async (b, { home }) => {
                 await s.finger(2, 170 + (n + i & 1 ? 25 : -25), 290);
                 await sleep(500);
                 if (n % 4 === 3) await s.hold(3, 'boost'), await sleep(100), await s.lift(3);
-                if (n === 36 && i && process.env.LR2_SHOT) writeFileSync(process.env.LR2_SHOT, Buffer.from((await s.send('Page.captureScreenshot')).result.data, 'base64'));
+                if (n === 12) await picture(s, 'race' + i);
             }
         }));
         await over;

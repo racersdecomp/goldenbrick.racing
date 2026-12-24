@@ -2,7 +2,7 @@
 // needs now, the answer is what is held (racers2-plus, platform/PlatformSDL.cpp PageTouch). lib/TouchControls.svelte draws them.
 import { get, writable } from 'svelte/store';
 
-export const SETS = ['', 'menu', 'drive', 'explore', 'builder', 'code']; // Platform::eTouchSet
+export const SETS = ['', 'menu', 'drive', 'explore', 'builder', 'code', 'name']; // Platform::eTouchSet
 export const touch = writable({ shown: false, set: '', wide: false }); // wide: the picture goes to the sides of the window
 
 // The bits of the answer. Race: the game's buttons 0 to 9; menus: 10 and up, then the arrows; the wheel is above them.
@@ -19,7 +19,7 @@ const down = new Map(); // name -> { since, seen (the frame in which the game sa
 // The game's frames: it looks many times in one, at different places, and a slow one takes longer than a tap. So a tap stays for the whole of
 // the frame that saw it first and of the next. A frame begins with the first look after the browser has drawn, which may be more than once.
 let frame = 1, drawn = false;
-const typed = []; // letters of a room's code, { name, seen }: one after the other, each for two frames and then one without, however fast they are typed
+const typed = []; // letters of a room's code or the player's name, { name, seen }: one after the other, each for two frames and then one without, however fast they are typed
 let steer = 0;
 
 export function press(name) {

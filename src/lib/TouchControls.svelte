@@ -13,7 +13,11 @@
 
     const driving = $derived($touch.set === 'drive' || $touch.set === 'explore');
     const BACK = '\b';
-    const LETTERS = ['ABCDEFGH', 'JKMNPQRS', 'TUVWXYZ', '23456789']; // of racers2-plus's rooms/worker.js
+    const LETTERS = {
+        code: ['ABCDEFGH', 'JKMNPQRS', 'TUVWXYZ' + BACK, '23456789'], // of racers2-plus's rooms/worker.js
+        name: ['ABCDEFGHI', 'JKLMNOPQR', 'STUVWXYZ', '0123456789', ' ' + BACK],
+    };
+    const SPOKEN = { ' ': 'Space', [BACK]: 'Delete' };
 
     const under = (e) => document.elementFromPoint(e.clientX, e.clientY)?.closest?.('[data-hold]')?.dataset.hold ?? null;
     function count() {
@@ -119,12 +123,11 @@
                 {@render hold('brake', 'Brake and reverse', '<path d="M24 10v24M13 24l11 11 11-11"/>')}
                 {@render hold('go', 'Go', '<path d="M24 38V12M12 24l12-13 12 13" stroke-width="5"/>')}
             </div>
-        {:else if $touch.set === 'code'}
+        {:else if LETTERS[$touch.set]}
             <div class="letters">
-                {#each LETTERS as line}
+                {#each LETTERS[$touch.set] as line}
                     <div class="line">
-                        {#each line as c}<div class={['letter', { on: held.includes(c) }]} data-hold={c} role="button" tabindex="-1">{c}</div>{/each}
-                        {#if line === 'TUVWXYZ'}<div class={['letter', { on: held.includes(BACK) }]} data-hold={BACK} role="button" tabindex="-1" aria-label="Delete">⌫</div>{/if}
+                        {#each line as c}<div class={['letter', { on: held.includes(c), space: c === ' ' }]} data-hold={c} role="button" tabindex="-1" aria-label={SPOKEN[c]}>{c === BACK ? '⌫' : c === ' ' ? '␣' : c}</div>{/each}
                     </div>
                 {/each}
             </div>
@@ -203,6 +206,11 @@
     .line { display: flex; justify-content: center; gap: 5px; }
     .letter { width: clamp(32px, 11vmin, 60px); height: clamp(32px, 9.3vmin, 60px); border-radius: 8px; font: 700 1.1rem var(--font); }
 
+    .name :is(.letters, .line) { gap: 3px; } /* ten in a line, also upright */
+    .name .letters { padding-bottom: 14px; background: rgba(10, 12, 16, 0.96); } /* the game's own letters are under it */
+    .name .letter { width: clamp(26px, min(11vmin, 8.2vw), 60px); }
+    .name .letter.space { width: calc(clamp(26px, min(11vmin, 8.2vw), 60px) * 5); }
+
     /* Upright: the picture above, the controls below, and the sign to turn the phone between them (GameView.svelte has the canvas) */
     .turn { display: none; }
     @media (orientation: portrait) {
@@ -210,7 +218,7 @@
         .touch { --k: clamp(44px, 14vw, 84px); }
         .top, .wide .top { right: var(--r); top: auto; bottom: calc(var(--b) + var(--k) * 3.4); }
         .wheel { top: calc(var(--t) + 75vw); }
-        .code .turn { display: none; }
+        :is(.code, .name) .turn { display: none; }
         .letters { top: auto; bottom: calc(var(--b) + var(--k) * 3); }
     }
     @keyframes turn { 0%, 30% { transform: translate(-50%, -50%) rotate(0); } 60%, 90% { transform: translate(-50%, -50%) rotate(90deg); } 100% { transform: translate(-50%, -50%) rotate(90deg); opacity: 0; } }

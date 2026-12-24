@@ -149,7 +149,7 @@ site are offered the other one as an update.
 - `node site.mjs test saves`: the save format, the move out of the old databases and the backups; a few seconds, nothing else needed.
   `LR2_SAVES=FOLDER` adds saves that the game made.
 - `node site.mjs test [classic|plus|fullscreen|asyncify|online|touchclassic|touchplus|touchonline|hidden|nearby|nearbyblocked|nearbynot|invite|share|migrate|backup|move|moved|shared|stale|offline]` (several with commas; without a name: the above and all of these): first and second visit, saves, movies on demand, picture sizes, the crash page, a race through a
-  room, a phone's controls (real touches: into a race and out, a room's code, two phones in a race), an invite link and the phone's share sheet (`LR2_PICTURES=FOLDER` keeps pictures of these), offline with the servers gone, an update, and of the saves: the old databases, the Saves page, copy and move there and in Plus, and an adventure begun in Plus, edited, and continued in Classic.
+  room, a phone's controls (real touches: into a race and out, a room's code and a name, two phones in a race), an invite link and the phone's share sheet (`LR2_PICTURES=FOLDER` keeps pictures of these), offline with the servers gone, an update, and of the saves: the old databases, the Saves page, copy and move there and in Plus, and an adventure begun in Plus, edited, and continued in Classic.
 - In racers2-plus, with `local` running: `python3 tools/web_replay.py race --plus --site plus --port 8788` (and `--site classic --native-of ../racers2-portable`): the site's game against the
   native Linux build, every frame.
 
