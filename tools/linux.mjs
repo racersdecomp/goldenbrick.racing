@@ -9,7 +9,7 @@ import path from 'node:path';
 const site = path.dirname(import.meta.dirname);
 export const LIST = 'latest.txt';
 const MOST = 20e6; // Cloudflare takes files of up to 25 MiB
-const HAS = ['BUILD', 'LEGORacers2', 'README.txt', 'VERSION', 'cacert.pem', 'launcher.sh', 'liblr2online.so', 'lr2.sh', 'netplay_ranges.txt', 'play.sh', 'update.sh'];
+const HAS = ['BUILD', 'LEGORacers2', 'README.txt', 'VERSION', 'add-to-steam.sh', 'cacert.pem', 'launcher.sh', 'liblr2online.so', 'lr2.sh', 'netplay_ranges.txt', 'play.sh', 'update.sh'];
 
 export const netplayOf = (ranges) => /^build ([0-9a-f]+) /.exec(ranges)?.[1];
 export const parse = (text) => Object.fromEntries(text.trim().split('\n').map((l) => l.split(' ')));
