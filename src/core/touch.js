@@ -15,11 +15,14 @@ export const HELD = {
 const SHOWN = 1 << 29, COVERS = 1 << 30; // for the game's hints and its map (racers2-plus)
 const SHORTEST = 100; // ms: a tap may be over before the game looks, and a race looks 30 times a second
 
-const down = new Map(); // name -> { since, seen, over }
+const down = new Map(); // name -> { since, seen (the frame in which the game saw it first), over }
+// The game's frames: it looks many times in one, at different places, and a slow one takes longer than a tap. So a tap stays for the whole of
+// the frame that saw it first and of the next. A frame begins with the first look after the browser has drawn, which may be more than once.
+let frame = 1, drawn = false;
 let steer = 0;
 
 export function press(name) {
-    down.set(name, { since: performance.now(), seen: false, over: false });
+    down.set(name, { since: performance.now(), seen: 0, over: false });
     navigator.vibrate?.(8);
 }
 
@@ -36,6 +39,8 @@ export function letGo() {
 }
 
 function answer(number) {
+    if (drawn) frame++;
+    drawn = false;
     const set = SETS[number] ?? '', now = get(touch);
     if (now.set !== set) {
         letGo(); // the pedal that was held is no "confirm" in the menu that has come
@@ -46,9 +51,8 @@ function answer(number) {
     let bits = ((Math.round(steer * 127) & 0xff) << 21) | SHOWN | (matchMedia('(orientation: portrait)').matches ? 0 : COVERS);
     for (const [name, d] of down) {
         bits |= HELD[name] ?? name.charCodeAt(0); // a letter of a room's code is itself
-        if (!d.over) d.seen = true;
-        else if (!d.seen) d.seen = true;
-        else if (performance.now() - d.since > SHORTEST) down.delete(name);
+        d.seen ||= frame;
+        if (d.over && frame > d.seen + 1 && performance.now() - d.since > SHORTEST) down.delete(name);
     }
     return bits;
 }
@@ -64,6 +68,8 @@ function show(shown) {
 }
 
 export function watchTouch() {
+    const draw = () => (drawn = true, requestAnimationFrame(draw));
+    draw();
     touch.set({ shown: isPhone(), set: '', wide: false });
     const on = (name, act) => addEventListener(name, act, { capture: true, passive: true });
     on('pointerdown', (e) => show(e.pointerType === 'touch'));
