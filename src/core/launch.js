@@ -26,7 +26,9 @@ function crash(error) {
     if (get(game).state === 'crashed') return;
     console.log('crashed: ' + (error?.stack || error));
     document.exitFullscreen?.().catch(() => {});
-    game.set({ state: 'crashed', why: String(error?.message || error), details: [...lines, String(error?.stack || error)].join('\n') });
+    // Chrome's stack begins with the message, Firefox's and Safari's are the functions alone
+    const what = String(error), stack = String(error?.stack || '');
+    game.set({ state: 'crashed', why: String(error?.message || error), details: [...lines, stack.includes(what) ? stack : `${what}\n${stack}`].join('\n') });
 }
 
 const loading = (text, progress = null) => game.set({ state: 'loading', text, progress });
