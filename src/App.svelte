@@ -2,6 +2,7 @@
     import { onMount } from 'svelte';
     import { currentPage, game, pageForHash } from './stores.js';
     import { loadConfig } from './core/config.js';
+    import { readInvite } from './core/invite.js';
     import { checkOffline, startServiceWorker } from './core/offline.js';
     import MainPage from './lib/MainPage.svelte';
     import ConfigurePage from './lib/ConfigurePage.svelte';
@@ -13,8 +14,10 @@
     import CrashOverlay from './lib/CrashOverlay.svelte';
     import NearbyWindow from './lib/NearbyWindow.svelte';
     import Notices from './lib/Notices.svelte';
+    import UpdateWindow from './lib/UpdateWindow.svelte';
 
     loadConfig();
+    readInvite();
 
     onMount(() => {
         startServiceWorker();
@@ -58,5 +61,6 @@
 
 <GameView />
 <NearbyWindow />
+<UpdateWindow />
 <CrashOverlay />
 <Notices />

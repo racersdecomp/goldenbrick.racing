@@ -1,9 +1,11 @@
 // Starts a version of the game: its files into the program's file system, its saves from the browser's storage, then its program.
 import { get } from 'svelte/store';
-import { config, game, movie, toast } from '../stores.js';
+import { config, game, invite, movie, outdated, toast } from '../stores.js';
 import { fitted, plan, saveConfig } from './config.js';
 import { gameList, readGame, readMovie } from './files.js';
+import { dropInvite, inviteAddress, keepInvite } from './invite.js';
 import { askForAddress, askNoMore } from './nearby.js';
+import { newerSite, takeUpdate } from './offline.js';
 import { keep } from '../saves/keeper.js';
 import { alone, Busy } from '../saves/store.js';
 import { programFor, suspends } from './programs.js';
@@ -110,7 +112,8 @@ const roomService = async () => {
     }
 };
 
-export async function launch(version) {
+// room: the code of an invite link; Plus goes straight there
+export async function launch(version, room = '') {
     if (get(game).state !== 'idle') return;
     loading('Starting');
     saveConfig({ version });
@@ -141,6 +144,7 @@ export async function launch(version) {
         onAbort: crash,
         askForAddress,
         askNoMore,
+        otherBuild,
         // The game's static constructors read its files: they must be there before the program starts.
         preRun: [() => {
             Module.addRunDependency('game');
@@ -152,10 +156,27 @@ export async function launch(version) {
     window.alert = (text) => say('message box: ' + text); // the game's error box must not stop the page
     window.confirm = (text) => (say('message box: ' + text), true);
 
+    // Two builds do not play together, and the service worker may have given out an old page. leads: this player's room, nobody else is in it.
+    let looking = false;
+    async function otherBuild(code, leads) {
+        if (looking || get(outdated)) return;
+        looking = true;
+        const newer = await newerSite();
+        looking = false;
+        if (!newer || get(game).state !== 'running') return;
+        const load = async () => {
+            await save();
+            keepInvite(leads ? '' : code);
+            takeUpdate();
+        };
+        outdated.set({ leads, load, later: () => { outdated.set(null); canvas.focus(); } });
+    }
+
     async function prepare() {
         const { FS, ENV } = Module;
         const [list, rooms] = await Promise.all([gameList(), version === 'plus' ? roomService() : '']);
         if (rooms) ENV.LR2_ROOMS = rooms;
+        if (rooms) ENV.LR2_INVITE = inviteAddress();
         if (testing) query.getAll('env').forEach((e) => (ENV[e.slice(0, e.indexOf('='))] = e.slice(e.indexOf('=') + 1)));
         save = await keep(FS, version, (error) => {
             say('not saved: ' + error);
@@ -190,10 +211,16 @@ export async function launch(version) {
         }
         placeCanvas(canvas, how);
         args.push(...extra);
+        const shown = args.join(' '); // the crash page's text gets passed on: without the room
+        if (room) {
+            if (!settings.skipMovies) args.push('/skipintro');
+            args.push('/netroom', room);
+            dropInvite();
+        }
         game.set({ state: 'running' });
         await new Promise((r) => setTimeout(r)); // the canvas is shown now
         canvas.focus();
-        say(`starting ${version} (${suspends}): ${args.join(' ')}`);
+        say(`starting ${version} (${suspends}): ${shown}`);
         try {
             await Module.callMain(args);
             // Asyncify's callMain comes back when the game first waits for the browser, not when it ends
