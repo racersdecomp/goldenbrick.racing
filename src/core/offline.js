@@ -7,11 +7,17 @@ import { forgetAll, gameList, keepAll, missing } from './files.js';
 export const offlinePossible = import.meta.env.PROD && 'serviceWorker' in navigator && 'caches' in window;
 
 let registration = null;
+let replaced = false; // another tab has loaded a newer site since
 let asked = false; // this page wants the new version; another tab may be in a race
 
 export async function startServiceWorker() {
     if (!offlinePossible) return;
-    navigator.serviceWorker.addEventListener('controllerchange', () => asked && location.reload());
+    let had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (asked) location.reload();
+        replaced ||= had;
+        had = true;
+    });
     try {
         registration = await navigator.serviceWorker.register('/sw.js');
     } catch (error) {
@@ -23,6 +29,20 @@ export async function startServiceWorker() {
     };
     look();
     registration.addEventListener('updatefound', () => registration.installing?.addEventListener('statechange', look));
+}
+
+// Asks the server now. -> whether there is a newer site than this page
+export async function newerSite() {
+    if (!registration) return false;
+    await registration.update().catch(() => {}); // no connection
+    const coming = registration.installing;
+    if (coming) {
+        await new Promise((done) => {
+            coming.addEventListener('statechange', () => coming.state !== 'installing' && done());
+            if (coming.state !== 'installing') done();
+        });
+    }
+    return replaced || !!registration.waiting;
 }
 
 export function takeUpdate() {

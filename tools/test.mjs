@@ -22,6 +22,7 @@ const freePort = () => new Promise((done) => {
 export class Browser {
     logs = [];
     requests = [];
+    addresses = []; // whole ones, of all but pages
     waiting = new Map();
     id = 0;
 
@@ -62,7 +63,10 @@ export class Browser {
             if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') b.logs.push(`[error] ${m.params.entry.text}`);
             if (m.method === 'Runtime.bindingCalled') b.called?.(m.params.payload);
             if (m.method === 'Inspector.targetCrashed') b.logs.push('THE TAB CRASHED');
-            if (m.method === 'Network.requestWillBeSent') b.requests.push(new URL(m.params.request.url).pathname);
+            if (m.method === 'Network.requestWillBeSent') {
+                b.requests.push(new URL(m.params.request.url).pathname);
+                if (m.params.type !== 'Document') b.addresses.push(m.params.request.url);
+            }
         };
         for (const d of ['Runtime', 'Log', 'Page', 'Network', 'Inspector']) await b.send(d + '.enable');
         return b;
@@ -91,6 +95,7 @@ export class Browser {
     async open(url) {
         this.logs = [];
         this.requests = [];
+        this.addresses = [];
         await this.send('Page.navigate', { url });
         await this.until('!!document.querySelector(".brick")', 20);
     }
@@ -790,6 +795,138 @@ tests.shared = async (b, { home }) => {
     expect((await inside(b, 'await kept()')).copies.some((c) => c.why === 'Before Classic'), 'no copy from before the game');
 };
 
+// Opens a room from a page without a word about it on its command line. -> its code
+const LOG = '/netlog,/dev/stdout';
+const SKIP = `localStorage.setItem('goldenbrick.config', JSON.stringify({ skipMovies: true }))`;
+async function openRoom(side, home) {
+    await side.open(home);
+    await side.eval(SKIP);
+    // without pictures nothing is drawn: beside other tests a frame can take longer than a key is down
+    await side.open(`${home}?stay${process.env.LR2_PICTURES ? '' : '&env=LR2_GFX_NOPRESENT=1'}&args=${LOG},/netroom,host`);
+    await side.click('Run Plus');
+    const code = () => side.logs.map((l) => / room ([A-Z0-9]{6}), number 1/.exec(l)?.[1]).find(Boolean);
+    await side.waitFor(code, 'a room code', 40);
+    await side.waitFor(() => side.logs.some((l) => /\d lobby$/.test(l)), 'the lobby', 30);
+    await sleep(1500);
+    return code();
+}
+const invited = (side) => side.eval(`document.querySelector('.invite')?.innerText ?? ''`);
+const hold = async (side, name) => {
+    await key(side, name);
+    await sleep(250);
+    await side.send('Input.dispatchKeyEvent', { type: 'keyUp', key: name, code: name });
+    await sleep(500);
+};
+const picture = async (side, name) => process.env.LR2_PICTURES &&
+    writeFileSync(path.join(process.env.LR2_PICTURES, name + '.png'), Buffer.from((await side.send('Page.captureScreenshot')).result.data, 'base64'));
+
+// The lobby's link goes to the clipboard; somebody who has never been here follows it into the room
+tests.invite = async (b, { home }) => {
+    const other = await Browser.start();
+    try {
+        await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.link = t; } } });` });
+        const made = openRoom(b, home);
+        made.catch(() => {});
+        for (const wrong of ['ABCDE', 'ABCDEFG', 'abcdef', 'ABCDE1', 'ABCDEO', 'ABCDE%0A', 'ABC%20EF', 'ABCDEF,/host', '/host', '', 'ABCDEF&room=ABCDEG']) {
+            await other.open(`${home}?room=${wrong}`);
+            expect(!(await invited(other)), `taken for a code: ${wrong}`);
+        }
+        const code = await made;
+        await hold(b, 'ArrowUp');
+        await picture(b, 'lobby-web');
+        await hold(b, 'Enter');
+        await b.until('!!window.link', 5);
+        const link = await b.eval('link');
+        expect(link === `${home}?room=${code}`, `the link: ${link}`);
+        await picture(b, 'lobby-web-copied');
+
+        await other.open(link);
+        await other.eval('navigator.serviceWorker.ready');
+        await other.open(link + '&stay&args=' + LOG); // and from the service worker
+        await other.eval('location.reload()');
+        await sleep(1000);
+        await other.until(`document.querySelector('.invite')?.innerText.includes('${code}')`, 20);
+        await picture(other, 'site-invite');
+        await other.click('Join the room');
+        await other.until(`document.body.textContent.includes('Downloading the game')`, 20);
+        await picture(other, 'site-download');
+        await Promise.all([b.said('connected with player 2', 58), other.said('connected with player 1', 58)]);
+        expect(!(await other.eval('location.href')).includes(code), 'the code is still in the address');
+        const told = other.addresses.filter((a) => a.startsWith('http') && a.includes(code));
+        expect(!told.length, `the code went to the site: ${told}`);
+        expect(!other.logs.some((l) => l.startsWith('starting plus') && l.includes(code)), 'the code is in the text for the crash page');
+        await sleep(2000);
+        await picture(other, 'lobby-joined');
+    } finally {
+        await other.stop();
+    }
+};
+
+// On a phone: the share sheet, by a tap, while the browser takes it for the player's own. A room that is gone says so.
+tests.share = async (b, { home }) => {
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: true });
+    await b.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `navigator.share = async (what) => { window.shared = { ...what, active: navigator.userActivation.isActive }; };` });
+    const code = await openRoom(b, home);
+    await sleep(5500); // the click that started the game no longer counts
+    const at = { x: 422 + 0.3 * 520, y: 0.12 * 390 };
+    await b.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+    await sleep(200);
+    await b.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await picture(b, 'lobby-phone');
+    await b.until('!!window.shared', 5);
+    const shared = await b.eval('shared');
+    expect(shared.url === `${home}?room=${code}` && shared.active, `shared: ${JSON.stringify(shared)}`);
+
+    await b.open(`${home}?room=ZZZZZZ&stay&args=${LOG}`);
+    await picture(b, 'site-invite-phone');
+    await b.click('Join the room');
+    await b.said('room service: no room', 40);
+    await sleep(1500);
+    await picture(b, 'no-such-room');
+};
+
+// The room has another build, and the service worker has given out an old page: the new one is offered, and the code is not lost.
+async function stale(b, { home }) {
+    const host = await Browser.start(), worker = path.join(site, 'dist/sw.js'), copy = path.join(b.profile, 'sw.js');
+    try {
+        const made = openRoom(host, home);
+        made.catch(() => {});
+        await b.open(home);
+        await b.eval(SKIP);
+        await b.eval('navigator.serviceWorker.ready');
+        const code = await made;
+        const join = async (more) => {
+            await b.open(`${home}?room=${code}&stay&args=${LOG}${more}`);
+            await b.click('Join the room');
+        };
+        await join(',/netbuild,1');
+        await sleep(12000);
+        expect(!(await b.eval(`!!document.querySelector('.update')`)), 'a new version is offered, but there is none');
+        await picture(b, 'other-build');
+
+        copyFileSync(worker, copy);
+        try {
+            appendFileSync(worker, '// newer\n');
+            await sleep(2000);
+            await join(',/netbuild,1');
+            await b.until(`!!document.querySelector('.update')`, 40);
+            await sleep(700);
+            await picture(b, 'site-update');
+            await host.until(`document.querySelector('.update')?.innerText.includes('closes this room')`, 20); // alone in it: asked too
+            await key(host, 'Escape');
+            await host.until(`!document.querySelector('.update')`, 5);
+            await b.eval('window.before = true');
+            await key(b, 'Enter');
+            await b.until(`!window.before && document.querySelector('.invite')?.innerText.includes('${code}')`, 20);
+        } finally {
+            copyFileSync(copy, worker);
+        }
+    } finally {
+        await host.stop();
+    }
+}
+
 // Everything downloaded; a newer site is offered and loaded; then the servers go, and both versions still run.
 async function offline(b, { home, stopServers }) {
     const worker = path.join(site, 'dist/sw.js'), copy = path.join(b.profile, 'sw.js');
@@ -853,7 +990,8 @@ export async function test(startLocal, only, plus) {
             await sleep(500);
         }
         await Promise.all(Object.entries(tests).filter(([name]) => !only || only.split(',').includes(name)).map(([name, body]) => run(name, body)));
-        if (!only || only === 'offline') await run('offline', offline); // by itself: it ends the servers
+        if (!only || only.split(',').includes('stale')) await run('stale', stale); // these two change what the server gives out
+        if (!only || only.split(',').includes('offline')) await run('offline', offline); // by itself: it ends the servers
     } finally {
         await stopServers();
     }

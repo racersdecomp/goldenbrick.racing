@@ -6,6 +6,10 @@ export const pageForHash = (hash) => (PAGES.includes(hash.slice(1)) ? hash.slice
 export const currentPage = writable(pageForHash(location.hash));
 export const config = writable(null); // core/config.js
 export const updateReady = writable(false); // a newer site waits (core/offline.js)
+// The code of an invite link (core/invite.js), or ''
+export const invite = writable('');
+// Two builds met in a room and this page has a newer one: { load, later, leads }, else null (lib/UpdateWindow.svelte)
+export const outdated = writable(null);
 export const toast = writable('');
 
 // The game: idle, then loading (text and progress 0..1, or null), then running, then crashed (why)

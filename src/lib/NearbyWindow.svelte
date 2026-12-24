@@ -3,11 +3,10 @@
 <script>
     import { nearby } from '../stores.js';
     import { allow, askNoMore, firefox, safari } from '../core/nearby.js';
+    import { holdGame } from '../core/window.js';
 
     const TITLES = { offer: 'No connection to the other player', asking: 'No connection to the other player', blocked: 'The browser blocks it',
         once: 'The address is still hidden', none: 'No microphone found' };
-    const read = navigator.getGamepads?.bind(navigator);
-    let freeing = 0;
     let yes = $state(), no = $state();
     const device = $derived($nearby?.device);
     const open = $derived(!!$nearby);
@@ -16,11 +15,6 @@
         : `Click the icon at the left end of the address and switch the ${device} on.`);
 
     const buttons = () => [yes, no].filter((b) => b && !b.disabled);
-    function move() {
-        const all = buttons();
-        all[(all.indexOf(document.activeElement) + 1) % all.length]?.focus();
-    }
-    const press = () => buttons().includes(document.activeElement) && document.activeElement.click();
 
     // The address bar is needed
     $effect(() => {
@@ -31,47 +25,7 @@
     });
 
     $effect(() => {
-        if (!open) return;
-        const from = performance.now();
-        const early = () => performance.now() - from < 500; // a key that was meant for the game
-        const pads = () => [...(read?.() ?? [])].filter(Boolean);
-        const held = () => pads().flatMap((p) => p.buttons.map((b, i) => b.pressed && i).filter((i) => i !== false));
-        clearInterval(freeing);
-        if (read) navigator.getGamepads = () => [];
-        document.exitPointerLock?.();
-
-        const key = (event) => {
-            if (event.ctrlKey || event.metaKey || event.altKey || /^F\d+$/.test(event.key)) return event.stopImmediatePropagation(); // the browser's
-            event.stopImmediatePropagation();
-            event.preventDefault();
-            if (event.repeat || early()) return;
-            if (event.key === 'Escape') askNoMore();
-            else if (event.key === 'Enter' || event.key === ' ') press();
-            else if (event.key === 'Tab' || event.key.startsWith('Arrow')) move();
-        };
-        addEventListener('keydown', key, true);
-
-        let before = new Set(held()), leaning = true;
-        const look = setInterval(() => {
-            const now = new Set(held()), fresh = (i) => now.has(i) && !before.has(i) && !early();
-            const leans = pads().some((p) => p.axes.slice(0, 2).some((a) => Math.abs(a) > 0.6));
-            if (fresh(1)) askNoMore();
-            else if (fresh(0)) press();
-            else if ([12, 13, 14, 15].some(fresh) || (leans && !leaning)) move();
-            before = now;
-            leaning = leans;
-        }, 30);
-
-        return () => {
-            removeEventListener('keydown', key, true);
-            clearInterval(look);
-            if (!read) return;
-            freeing = setInterval(() => { // the button that closed the window is not the game's
-                if (held().length) return;
-                clearInterval(freeing);
-                navigator.getGamepads = read;
-            }, 30);
-        };
+        if (open) return holdGame(buttons, askNoMore);
     });
 </script>
 
