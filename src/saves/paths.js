@@ -17,6 +17,7 @@ export const settingKeys = (version) => ({
     'settings.txt': `${version}/${HOME}/settings.txt`,
     'plus.cfg': `${version}/${GAME}/plus.cfg`,
     'Controls.txt': `${version}/${GAME}/Controls.txt`,
+    'profile.cfg': `${version}/${GAME}/profile.cfg`, // Plus: name, driver and car online
 });
 
 // Classic knows one save, GameSave: it gets the slot that is chosen for it, and sees nothing of the others.

@@ -353,9 +353,9 @@ tests.touchonline = async (b, { home }) => {
             await picture(other, 'online');
             throw new Error("the menus did not lead to the room's code");
         }
-        // NAME, on the same page; nothing asks for it, and it is there at the next start
+        // YOUR RACER, on the same page, and its NAME; nothing asks for it, and it is there at the next start
         for (let i = 0; i < 20 && await other.eval('set') !== NAME; i++) {
-            await other.finger(1, 422, 255);
+            await other.finger(1, 422, i % 2 ? 82 : 255); // each does nothing on the other's page
             await sleep(80);
             await other.lift(1);
             await sleep(700);
@@ -369,13 +369,16 @@ tests.touchonline = async (b, { home }) => {
         await sleep(700); // the last letter has arrived
         await other.tap('ok');
         await other.until(`set !== ${NAME}`, 10);
-        await sleep(700);
+        await sleep(900);
+        await picture(other, 'racer');
+        await other.tap('back');
+        await sleep(900);
         await other.finger(1, 422, 183);
         await sleep(80);
         await other.lift(1);
         await other.until(`set === ${CODE}`, 10);
-        const plus = await other.eval(`Module.FS.readFile('/libsdl/LEGO Media/LEGO Racers 2/Games/LEGO Racers 2/plus.cfg', { encoding: 'utf8' })`);
-        expect(/^name ZOE 7$/m.test(plus), 'the name is not kept: ' + plus);
+        const profile = await other.eval(`Module.FS.readFile('/libsdl/LEGO Media/LEGO Racers 2/Games/LEGO Racers 2/profile.cfg', { encoding: 'utf8' })`);
+        expect(/^name ZOE 7$/m.test(profile) && /^driver \d/m.test(profile), 'the name is not kept: ' + profile);
         await picture(other, 'door');
         for (const letter of code()) {
             await other.tap(letter);
@@ -769,6 +772,46 @@ tests.moved = async (b, { home }) => {
     expect(Object.entries(files).some(([k, x]) => k.startsWith('saves/Old saves/') && x === two), 'the replaced save is gone');
     expect(slot === 2, `Classic plays ${slot}`);
     expect(Buffer.from(files[CONFIG], 'base64').toString().includes('slot 2\n'), 'the slot for the next start');
+};
+
+// The profile for online play: Plus makes and changes it, the saves stay what they are byte for byte, and Classic neither sees nor changes it
+tests.profile = async (b, { home }) => {
+    const [one, two] = [1, 2].map((seed) => text64(made({ name: 'SEED ' + seed, noise: false }))), KEY = CONFIG.replace('plus.cfg', 'profile.cfg');
+    const first = { 'saves/GameSave': one, 'saves/GameSave3': two };
+    const FILE = `/libsdl${SAVED.replace('Saved Games/', 'profile.cfg')}`;
+    const now = async () => {
+        const { files } = await inside(b, 'await kept()'), text = Buffer.from(files[KEY] || '', 'base64').toString('latin1');
+        equal(Object.fromEntries(Object.entries(files).filter(([k]) => k.startsWith('saves/'))), first, 'the saves');
+        return text;
+    };
+    const run = async (version, keys) => {
+        const list = keys.split(' ').map((k, i) => (k === '.' ? '' : `${(8 + i * 0.4).toFixed(1)}:${k}/D`)).filter(Boolean).join();
+        await b.eval(`localStorage.setItem('goldenbrick.config', JSON.stringify({ skipMovies: true }))`);
+        await b.open(`${home}?stay&env=LR2_GFX_NOPRESENT=1&env=LR2_REPLAY=/replay.txt&env=LR2_REPLAY_FRAMES=${Math.round((10 + keys.split(' ').length * 0.4) * 30)}&env=LR2_REPLAY_KEYS=${encodeURIComponent(list)}`);
+        await b.click('Run ' + version);
+        await b.said('the game ended', 100);
+        const there = await b.eval(`Module.FS.analyzePath(${JSON.stringify(FILE)}).exists`);
+        await sleep(1000);
+        return there;
+    };
+    const ONLINE = 'DOWN ENTER . . DOWN ENTER . . ';
+    await saves(b, home);
+    await inside(b, `await put(${JSON.stringify(first)}, 3)`);
+    expect(await run('Plus', ONLINE + '.'), 'Plus made no profile');
+    const made1 = await now();
+    expect(/^racer 1\nname .+\ndriver .+\n(car|vehicle) .+\n$/.test(made1), 'the profile: ' + made1.slice(0, 80));
+    expect(!await run('Classic', 'DOWN . UP .'), 'Classic has the profile');
+    expect(await now() === made1, 'Classic changed the profile');
+    await run('Plus', ONLINE + 'DOWN DOWN ENTER . . ENTER . . . ENTER RIGHT ENTER . UP . RIGHT RIGHT . ENTER . . .');
+    const made2 = await now();
+    expect(made2 === made1.replace(/^name .+$/m, 'name AB'), 'the name: ' + made2.slice(0, 80));
+    // a save goes, the profile stays
+    await saves(b, home);
+    await b.until(`!document.querySelector('[aria-label="Delete save 1"]').disabled`); // the page has seen that the game is gone
+    await press(b, 'Delete save 1');
+    await press(b, 'Delete');
+    await bodyHas(b, 'Save 1 deleted');
+    expect(Buffer.from((await inside(b, 'await kept()')).files[KEY], 'base64').toString('latin1') === made2, 'the profile went with a save');
 };
 
 // Plus plays a new adventure and saves it; the editor changes it; Classic goes on with it. Meanwhile no other tab may write.

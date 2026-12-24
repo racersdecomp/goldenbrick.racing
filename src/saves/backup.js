@@ -22,7 +22,7 @@ export function pack({ files, classicSlot }, config) {
 
 const base = (name) => name.slice(name.lastIndexOf('/') + 1);
 const BACKUP = /^GameSave[2-8]?\.(bak|previous)$/, OLD = /(?:^|\/)Old saves\/([^/]+)$/;
-const SETTINGS = ['settings.txt', 'plus.cfg', 'Controls.txt'];
+const SETTINGS = ['settings.txt', 'plus.cfg', 'Controls.txt', 'profile.cfg'];
 
 function keyOf(name) { // '' : not one of ours
     const file = base(name), old = OLD.exec(name);

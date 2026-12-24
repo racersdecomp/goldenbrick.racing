@@ -9,7 +9,7 @@ globalThis.location ??= { hash: '', search: '' }; // stores.js
 const F = await import('../src/saves/format.js');
 const { merge, same } = await import('../src/saves/merge.js');
 const { pack, unpack } = await import('../src/saves/backup.js');
-const { HOME, slotKey, toKey, toPath } = await import('../src/saves/paths.js');
+const { HOME, settingKeys, slotKey, toKey, toPath } = await import('../src/saves/paths.js');
 
 const STORY = 0x7fbc;
 function expect(ok, what) {
@@ -211,25 +211,28 @@ const tests = {
         expect([...r.store.keys()].sort().join() === `classic/${settings},plus/${settings},saves/GameSave.bak`, [...r.store.keys()].join());
     },
     'where files lie'() {
-        for (const p of ['Saved Games/GameSave', 'Saved Games/GameSave2', 'Saved Games/LR2.cfg', 'plus.cfg'].map((n) => `${HOME}/Games/LEGO Racers 2/${n}`)) {
+        for (const p of ['Saved Games/GameSave', 'Saved Games/GameSave2', 'Saved Games/LR2.cfg', 'plus.cfg', 'profile.cfg'].map((n) => `${HOME}/Games/LEGO Racers 2/${n}`)) {
             for (const v of ['classic', 'plus']) for (const slot of [1, 4]) expect(toPath(v, toKey(v, p, slot), slot) === p, `${v} ${p} ${slot}`);
         }
         const main = `${HOME}/Games/LEGO Racers 2/Saved Games/GameSave`;
         expect(toKey('classic', main, 4) === 'saves/GameSave4' && !toPath('classic', 'saves/GameSave', 4), "Classic's slot");
         expect(toPath('classic', 'saves/GameSave4.bak', 4) === '', 'a backup is no save of Classic');
+        expect(toPath('classic', settingKeys('plus')['profile.cfg'], 1) === '', "Classic gets Plus's profile");
     },
 
     async backups() {
         const file = (bytes) => ({ bytes, time: Date.UTC(2026, 11, 23) });
-        const settings = new TextEncoder().encode('language=3\n'), [a, b] = [made(), made({ seed: 2 })];
+        const settings = new TextEncoder().encode('language=3\n'), profile = new Uint8Array(Buffer.from('racer 1\nname J\xdcRGEN\nvehicle BERG\n', 'latin1')), [a, b] = [made(), made({ seed: 2 })];
         const files = new Map([[slotKey(1), file(a)], [slotKey(5), file(b)], ['saves/GameSave5.bak', file(a)], ['saves/Old saves/2026-12-23 10.00.00-1 GameSave', file(b)],
-            [`classic/${HOME}/settings.txt`, file(settings)], [`plus/${HOME}/settings.txt`, file(settings)], [`plus/${HOME}/Games/LEGO Racers 2/plus.cfg`, file(new TextEncoder().encode('slot 2\nelo 1016\n'))], [`plus/${HOME}/Photos/x.png`, file(settings)]]);
+            [`classic/${HOME}/settings.txt`, file(settings)], [`plus/${HOME}/settings.txt`, file(settings)], [`plus/${HOME}/Games/LEGO Racers 2/plus.cfg`, file(new TextEncoder().encode('slot 2\nelo 1016\n'))], [`plus/${HOME}/Photos/x.png`, file(settings)],
+            [settingKeys('plus')['profile.cfg'], file(profile)]]);
         const page = { version: 'plus', skipMovies: true };
         const zip = new Uint8Array(await pack({ files, classicSlot: 5 }, page).arrayBuffer());
         const check = (r, what) => {
             expect(r.saves.map((s) => s.slot).join() === '1,5' && same(r.saves[0].bytes, a) && same(r.saves[1].bytes, b) && r.saves.every((s) => !s.problem), `${what}: saves`);
             expect(r.backups.length === 2 && r.backups.every(([key, bytes]) => same(files.get(key).bytes, bytes)), `${what}: backups`);
-            expect(r.settings.map(([key]) => key).sort().join() === `classic/${HOME}/settings.txt,plus/${HOME}/Games/LEGO Racers 2/plus.cfg,plus/${HOME}/settings.txt`, `${what}: settings`);
+            expect(r.settings.map(([key]) => key).sort().join() === `classic/${HOME}/settings.txt,plus/${HOME}/Games/LEGO Racers 2/plus.cfg,plus/${HOME}/Games/LEGO Racers 2/profile.cfg,plus/${HOME}/settings.txt`, `${what}: settings`);
+            expect(same(r.settings.find(([key]) => key.endsWith('/profile.cfg'))[1], profile), `${what}: the profile`);
         };
         const mine = await unpack('a.zip', zip);
         check(mine, 'our own');

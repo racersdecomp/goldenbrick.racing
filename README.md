@@ -148,8 +148,8 @@ site are offered the other one as an update.
 - `node site.mjs test bucket`: what the bucket keeps and deletes, with made-up game files, broken off at every step; a minute, no `dist/` or `game/` needed.
 - `node site.mjs test saves`: the save format, the move out of the old databases and the backups; a few seconds, nothing else needed.
   `LR2_SAVES=FOLDER` adds saves that the game made.
-- `node site.mjs test [classic|plus|fullscreen|asyncify|online|touchclassic|touchplus|touchonline|hidden|nearby|nearbyblocked|nearbynot|invite|share|migrate|backup|move|moved|shared|stale|offline]` (several with commas; without a name: the above and all of these): first and second visit, saves, movies on demand, picture sizes, the crash page, a race through a
-  room, a phone's controls (real touches: into a race and out, a room's code and a name, two phones in a race), an invite link and the phone's share sheet (`LR2_PICTURES=FOLDER` keeps pictures of these), offline with the servers gone, an update, and of the saves: the old databases, the Saves page, copy and move there and in Plus, and an adventure begun in Plus, edited, and continued in Classic.
+- `node site.mjs test [classic|plus|fullscreen|asyncify|online|touchclassic|touchplus|touchonline|hidden|nearby|nearbyblocked|nearbynot|invite|share|migrate|backup|move|moved|profile|shared|stale|offline]` (several with commas; without a name: the above and all of these): first and second visit, saves, movies on demand, picture sizes, the crash page, a race through a
+  room, a phone's controls (real touches: into a race and out, a room's code and a name, two phones in a race), an invite link and the phone's share sheet (`LR2_PICTURES=FOLDER` keeps pictures of these), offline with the servers gone, an update, and of the saves: the old databases, the Saves page, copy and move there and in Plus, Plus's profile for online play beside them, and an adventure begun in Plus, edited, and continued in Classic.
 - In racers2-plus, with `local` running: `python3 tools/web_replay.py race --plus --site plus --port 8788` (and `--site classic --native-of ../racers2-portable`): the site's game against the
   native Linux build, every frame.
 
@@ -198,6 +198,7 @@ Both versions play the same saves (`src/saves/`; database `goldenbrick-saves`, w
 - The buttons are in the save for Classic; Plus has its own in `Controls.txt`. After a save from Plus a gamepad may have to be chosen again in Classic.
 - Volumes, detail, image quality and compression set in Plus come from `plus.cfg` and are written into the save, so Classic then has them too. The editor's
   "Classic" settings do not change them in Plus.
+- Plus's profile for online play (name, driver, car) is a file of its own, `profile.cfg`: "Download everything" and Upload have it, Classic never gets it.
 - Plus's cheats, alien and tour are in `plus.cfg`, not in the save. The language is in `settings.txt`, and wins over the save's.
 
 "Download everything" is a zip laid out as the desktop game's folder (`~/.local/share/LEGO Media/LEGO Racers 2/`, on Windows `Documents`), with Classic's settings in
