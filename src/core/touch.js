@@ -19,10 +19,12 @@ const down = new Map(); // name -> { since, seen (the frame in which the game sa
 // The game's frames: it looks many times in one, at different places, and a slow one takes longer than a tap. So a tap stays for the whole of
 // the frame that saw it first and of the next. A frame begins with the first look after the browser has drawn, which may be more than once.
 let frame = 1, drawn = false;
+const typed = []; // letters of a room's code, { name, seen }: one after the other, each for two frames and then one without, however fast they are typed
 let steer = 0;
 
 export function press(name) {
-    down.set(name, { since: performance.now(), seen: 0, over: false });
+    if (name in HELD) down.set(name, { since: performance.now(), seen: 0, over: false });
+    else typed.push({ name, seen: 0 });
     navigator.vibrate?.(8);
 }
 
@@ -35,6 +37,7 @@ export const wheel = (value) => (steer = Math.max(-1, Math.min(1, value)));
 
 export function letGo() {
     down.clear();
+    typed.length = 0;
     steer = 0;
 }
 
@@ -49,8 +52,13 @@ function answer(number) {
     }
     if (!now.shown) return 0;
     let bits = ((Math.round(steer * 127) & 0xff) << 21) | SHOWN | (matchMedia('(orientation: portrait)').matches ? 0 : COVERS);
+    if (typed.length && frame > (typed[0].seen ||= frame) + 2) typed.shift();
+    if (typed.length) { // "confirm" waits for the last letter
+        const { name, seen } = typed[0];
+        return frame > (typed[0].seen = seen || frame) + 1 ? bits : bits | name.charCodeAt(0); // a letter is itself
+    }
     for (const [name, d] of down) {
-        bits |= HELD[name] ?? name.charCodeAt(0); // a letter of a room's code is itself
+        bits |= HELD[name];
         d.seen ||= frame;
         if (d.over && frame > d.seen + 1 && performance.now() - d.since > SHORTEST) down.delete(name);
     }

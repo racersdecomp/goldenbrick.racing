@@ -332,7 +332,7 @@ tests.touchonline = async (b, { home }) => {
         await phone(side);
         await side.open(home);
         await side.eval(`localStorage.setItem('goldenbrick.config', JSON.stringify({ skipMovies: true }))`);
-        await side.open(`${home}?stay${process.env.LR2_SHOT ? '' : '&env=LR2_GFX_NOPRESENT=1'}&args=${encodeURIComponent([...more, '/netauto', '/netplayers', '2', '/netend', '900', '/netlog', '/dev/stdout', '/netstates', '/states.txt'].join())}`);
+        await side.open(`${home}?stay&args=${encodeURIComponent([...more, '/netauto', '/netplayers', '2', '/netend', '900', '/netlog', '/dev/stdout', '/netstates', '/states.txt'].join())}`);
         await side.click('Run Plus');
     };
     try {
@@ -342,21 +342,19 @@ tests.touchonline = async (b, { home }) => {
         await start(other, []);
         await other.until(`window.set === ${MENU}`);
         await sleep(2500);
-        for (const [x, y] of [[526, 183], [422, 182]]) { // MULTIPLAYER, ONLINE
-            await other.finger(1, x, y);
+        // MULTIPLAYER, and ONLINE with ROOM CODE, which begins at the same place; again and again, as a menu that is still opening takes nothing
+        for (let i = 0; i < 50 && await other.eval('set') !== CODE; i++) {
+            await other.finger(1, ...(i % 2 ? [422, 187] : [526, 183]));
             await sleep(80);
             await other.lift(1);
-            await sleep(1500);
+            await sleep(700);
         }
-        for (let i = 0; i < 20 && await other.eval('set') !== CODE; i++) {
-            await other.finger(1, 422, 192); // ROOM CODE
-            await sleep(80);
-            await other.lift(1);
-            await sleep(500);
+        if (await other.eval('set') !== CODE) {
+            if (process.env.LR2_PICTURES) writeFileSync(process.env.LR2_PICTURES + '/online.png', Buffer.from((await other.send('Page.captureScreenshot')).result.data, 'base64'));
+            throw new Error("the menus did not lead to the room's code");
         }
         for (const letter of code()) {
             await other.tap(letter);
-            await sleep(160);
         }
         await other.tap('ok');
         const sides = [b, other];
