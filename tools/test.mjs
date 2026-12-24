@@ -1,7 +1,7 @@
 // `node site.mjs test`: dist/ and game/ in headless Chrome, with the site and the room service in Cloudflare's local runtime.
 // The game itself is compared with the native build elsewhere: racers2-plus's tools/web_replay.py --site.
 import { spawn } from 'node:child_process';
-import { appendFileSync, copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createSocket } from 'node:dgram';
 import { createServer } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
@@ -247,6 +247,134 @@ const tests = {
             await other.stop();
         }
     },
+};
+
+// A phone: its size, no mouse, real touches through DevTools
+async function phone(b, width = 844, height = 390) {
+    await b.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
+    await b.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `(function wait() { const M = window.Module; if (!M?.touch) return setTimeout(wait, 5);
+        const f = M.touch; M.touch = (set) => (window.set = set, window.held = f(set)); })()` }); // what the game asked for last, and got
+    const down = new Map();
+    const send = (type, points) => b.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([id, [x, y]]) => ({ id, x, y })) });
+    b.finger = async (id, x, y) => { const type = down.has(id) ? 'touchMove' : 'touchStart'; down.set(id, [x, y]); await send(type, [...down]); };
+    b.lift = async (id) => { const at = down.get(id); down.delete(id); await send('touchEnd', [[id, at]]); };
+    b.hold = async (id, name) => {
+        const at = await b.eval(`(() => { const r = document.querySelector('[data-hold="${name}"]')?.getBoundingClientRect(); return r && [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+        if (at) await b.finger(id, ...at);
+        return !!at;
+    };
+    b.tap = async (name) => { if (await b.hold(9, name)) { await sleep(90); await b.lift(9); } };
+}
+const [MENU, RACE, CODE] = [1, 2, 5]; // Platform::eTouchSet
+const race = (n) => `(held >> ${n} & 1) === 1`; // a button of the race
+async function toRace(b) {
+    await b.until(`window.set === ${MENU}`);
+    await sleep(2000);
+    await b.tap('ok');
+    await sleep(1200);
+    await b.tap('down');
+    for (const end = Date.now() + 30000; Date.now() < end && await b.eval('set') !== RACE; await sleep(800)) await b.tap('ok');
+    await b.until(`set === ${RACE}`, 5);
+}
+
+// On a phone, both versions: from the menu into a race and out of it, by touch alone; two fingers; a key puts the controls away and a finger brings them back
+for (const version of ['classic', 'plus']) {
+    tests['touch' + version] = async (b, { home }) => {
+        await phone(b);
+        await b.open(home);
+        await b.until(`document.body.textContent.includes('The first start downloads 2')`, 10);
+        await b.eval(`localStorage.setItem('goldenbrick.config', JSON.stringify({ skipMovies: true }))`);
+        await b.open(home);
+        await b.click('Run ' + (version === 'plus' ? 'Plus' : 'Classic'));
+        await toRace(b);
+        await b.hold(1, 'go');
+        await b.finger(2, 170, 290);
+        await b.finger(2, 100, 290);
+        await b.until(`${race(0)} && (held >> 21 & 255) === 129`, 5); // go, and hard to the left
+        await b.lift(2);
+        await b.until(`${race(0)} && (held >> 21 & 255) === 0`, 5);
+        await b.lift(1);
+        await b.until(`(held & 0x1fffffff) === 0`, 5);
+        expect(await b.eval('scrollY === 0 && visualViewport.scale === 1'), 'the page has moved');
+        await b.tap('pause');
+        await b.until(`set === ${MENU} && !!document.querySelector('[data-hold=ok]')`, 10);
+        for (let i = 0; i < 6 && await b.eval('set') !== RACE; i++) { // go on; the menu takes no key while it opens
+            await sleep(700);
+            await b.tap('ok');
+            await sleep(300);
+        }
+        await b.until(`set === ${RACE}`, 5);
+        await key(b, 'KeyP');
+        await b.until(`!document.querySelector('.touch') && held === 0`, 5);
+        await b.finger(1, 400, 200);
+        await b.lift(1);
+        await b.until(`!!document.querySelector('.touch .go')`, 5);
+        await b.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); // held upright
+        await b.until(`(() => { const r = Module.canvas.getBoundingClientRect(), go = document.querySelector('.go').getBoundingClientRect(); return r.top === 0 && r.bottom < 300 && go.top > r.bottom && go.right <= innerWidth; })()`, 10);
+        expect(!b.logs.some((l) => /^crashed|Uncaught/.test(l)), 'an error');
+    };
+}
+
+// Two phones: one types the room's code by touch, both drive by touch, and every tick is the same on both
+tests.touchonline = async (b, { home }) => {
+    const other = await Browser.start();
+    const start = async (side, more) => {
+        await phone(side);
+        await side.open(home);
+        await side.eval(`localStorage.setItem('goldenbrick.config', JSON.stringify({ skipMovies: true }))`);
+        await side.open(`${home}?stay${process.env.LR2_SHOT ? '' : '&env=LR2_GFX_NOPRESENT=1'}&args=${encodeURIComponent([...more, '/netauto', '/netplayers', '2', '/netend', '900', '/netlog', '/dev/stdout', '/netstates', '/states.txt'].join())}`);
+        await side.click('Run Plus');
+    };
+    try {
+        await start(b, ['/netroom', 'host']);
+        const code = () => b.logs.map((l) => / room ([A-Z0-9]{6}), number 1/.exec(l)?.[1]).find(Boolean);
+        await b.waitFor(code, 'a room code', 30);
+        await start(other, []);
+        await other.until(`window.set === ${MENU}`);
+        await sleep(2500);
+        for (const [x, y] of [[526, 183], [422, 182]]) { // MULTIPLAYER, ONLINE
+            await other.finger(1, x, y);
+            await sleep(80);
+            await other.lift(1);
+            await sleep(1500);
+        }
+        for (let i = 0; i < 20 && await other.eval('set') !== CODE; i++) {
+            await other.finger(1, 422, 192); // ROOM CODE
+            await sleep(80);
+            await other.lift(1);
+            await sleep(500);
+        }
+        for (const letter of code()) {
+            await other.tap(letter);
+            await sleep(160);
+        }
+        await other.tap('ok');
+        const sides = [b, other];
+        await Promise.all([b.said('connected with player 2', 40), other.said('connected with player 1', 40)]);
+        await Promise.all(sides.map((s) => s.until(`set === ${RACE}`, 40)));
+        let driving = true;
+        const over = Promise.all(sides.map((s) => s.said('the game ended', 75))).finally(() => (driving = false));
+        await Promise.all(sides.map(async (s, i) => {
+            await s.hold(1, 'go');
+            await s.finger(2, 170, 290);
+            for (let n = 0; driving; n++) {
+                await s.finger(2, 170 + (n + i & 1 ? 25 : -25), 290);
+                await sleep(500);
+                if (n % 4 === 3) await s.hold(3, 'boost'), await sleep(100), await s.lift(3);
+                if (n === 36 && i && process.env.LR2_SHOT) writeFileSync(process.env.LR2_SHOT, Buffer.from((await s.send('Page.captureScreenshot')).result.data, 'base64'));
+            }
+        }));
+        await over;
+        const [one, two] = await Promise.all(sides.map(async (side) =>
+            new Map((await side.eval(`Module.FS.readFile('/states.txt', { encoding: 'utf8' })`)).split('\n').map((l) => l.split(' '))
+                .filter((l) => l.length === 6 && l[5].length === 8).map((l) => [l[0] + ' ' + l[1], l.slice(2).join(' ')]))));
+        const both = [...one.keys()].filter((k) => two.has(k));
+        expect(both.length > 800, `only ${both.length} ticks on both sides: ${one.size}, ${two.size}; ${[...one.keys()].at(-1)}, ${[...two.keys()].at(-1)}\n  ${sides.map((s) => s.logs.slice(-5).join('\n  ')).join('\n --\n  ')}`);
+        expect(both.every((k) => one.get(k) === two.get(k)), 'the sides differ');
+    } finally {
+        await other.stop();
+    }
 };
 
 // Two players on one network whose hidden names are not found: a STUN server that gives everybody the same public address, and candidates whose

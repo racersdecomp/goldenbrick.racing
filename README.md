@@ -148,8 +148,8 @@ site are offered the other one as an update.
 - `node site.mjs test bucket`: what the bucket keeps and deletes, with made-up game files, broken off at every step; a minute, no `dist/` or `game/` needed.
 - `node site.mjs test saves`: the save format, the move out of the old databases and the backups; a few seconds, nothing else needed.
   `LR2_SAVES=FOLDER` adds saves that the game made.
-- `node site.mjs test [classic|plus|fullscreen|asyncify|online|hidden|nearby|nearbyblocked|nearbynot|migrate|backup|move|moved|shared|offline]` (several with commas; without a name: the above and all of these): first and second visit, saves, movies on demand, picture sizes, the crash page, a race through a
-  room, offline with the servers gone, an update, and of the saves: the old databases, the Saves page, copy and move there and in Plus, and an adventure begun in Plus, edited, and continued in Classic.
+- `node site.mjs test [classic|plus|fullscreen|asyncify|online|touchclassic|touchplus|touchonline|hidden|nearby|nearbyblocked|nearbynot|migrate|backup|move|moved|shared|offline]` (several with commas; without a name: the above and all of these): first and second visit, saves, movies on demand, picture sizes, the crash page, a race through a
+  room, a phone's controls (real touches: into a race and out, a room's code, two phones in a race), offline with the servers gone, an update, and of the saves: the old databases, the Saves page, copy and move there and in Plus, and an adventure begun in Plus, edited, and continued in Classic.
 - In racers2-plus, with `local` running: `python3 tools/web_replay.py race --plus --site plus --port 8788` (and `--site classic --native-of ../racers2-portable`): the site's game against the
   native Linux build, every frame.
 
@@ -164,6 +164,9 @@ site are offered the other one as an update.
   from connecting, the game says so and the page offers the permission; the stream ends at once. Tried in Chrome and Firefox 162; Safari not.
   ([NETWORKING.md](https://github.com/racersdecomp/racers2-plus/blob/main/NETWORKING.md) "Two players on one network")
 - **Picture**: Plus follows the window. Otherwise the picture's size is fixed at the start and the page scales it (`plan` in `src/core/config.js`).
+- **Touch** (`src/core/touch.js`, `src/lib/TouchControls.svelte`; what the game asks and gets: [WEB.md](https://github.com/racersdecomp/racers2-plus/blob/main/WEB.md) "Touch"): the page draws the controls
+  over the canvas. They show on a device without a mouse or once the screen is touched, and go when a key, a mouse or a gamepad is used. There the game starts in full screen and, where the
+  browser can, sideways. The front page says what the first start downloads.
 - **Offline** (`src-sw/sw.js`, `src/core/offline.js`): the service worker keeps the pages; programs are kept once used, all with "Download everything".
 - **Isolation headers** are in `public/_headers` and the Worker. The game has no threads and does not need them yet.
 
@@ -202,6 +205,9 @@ bricks of cars (they can only be removed) and the controls.
 
 ## Not done or not known
 
-- Cloudflare itself, a real graphics card, a visible window, sound by ear, gamepads, Firefox, Safari, phones. No touch controls.
+- Cloudflare itself, a real graphics card, a visible window, sound by ear, real gamepads, Firefox, Safari.
+- Real phones and tablets: tried only with Chrome's touch emulation (sizes 844x390, 667x375 and 390x844). Speed and memory there are not known.
+  **iPhone and iPad**, by what is known of Safari: WebGPU from iOS 26 on (without it the page says so and starts nothing); no JSPI, so the slower Asyncify program runs; an iPhone gives a page no
+  full screen, but "Add to Home Screen" opens the site without the browser's bars; a tab that takes too much memory is reloaded without a word.
 - The Saves page and the editor: Chrome only.
 - warp.parts' menu music, logo and manual are LEGO Racers 1's and are not used; the brick is our own drawing.

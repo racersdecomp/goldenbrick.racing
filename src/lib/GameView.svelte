@@ -1,6 +1,8 @@
 <!-- The canvas (always there: the program looks for #canvas), the loading screen and the wait for a movie. -->
 <script>
     import { game, movie } from '../stores.js';
+    import { touch } from '../core/touch.js';
+    import TouchControls from './TouchControls.svelte';
 
     function skip(event) {
         if ($movie && event.key === 'Escape') $movie.skip();
@@ -9,7 +11,7 @@
 
 <svelte:window onkeydown={skip} />
 
-<div class={['game', $game.state]}>
+<div class={['game', $game.state, { fingers: $touch.shown }]}>
     <!-- its classes are core/launch.js's -->
     <canvas id="canvas" tabindex="-1" oncontextmenu={(e) => e.preventDefault()}></canvas>
     {#if $game.state === 'loading'}
@@ -23,10 +25,11 @@
         <div class="wait" role="status">
             <p>Fetching a movie</p>
             <progress value={$movie.progress}></progress>
-            <button type="button" onclick={() => $movie.skip()}>Skip it (Esc)</button>
+            <button type="button" onclick={() => $movie.skip()}>{$touch.shown ? 'Skip it' : 'Skip it (Esc)'}</button>
         </div>
     {/if}
 </div>
+{#if $game.state === 'running'}<TouchControls />{/if}
 
 <style>
     .game { position: fixed; inset: 0; display: grid; place-items: center; background: #000; z-index: 50; }
@@ -34,6 +37,12 @@
     canvas { grid-area: 1 / 1; outline: 0; touch-action: none; user-select: none; -webkit-user-select: none; }
     .hidden, .loading canvas { visibility: hidden; }
     canvas:global(.window) { width: 100vw; height: 100dvh; }
+    /* a phone held upright: the picture above, the controls below (TouchControls.svelte) */
+    @media (orientation: portrait) {
+        .fingers { place-items: start center; padding-top: env(safe-area-inset-top); }
+        .fingers canvas:global(.window) { height: 75vw; }
+        .fingers .wait { place-self: center; }
+    }
     /* over what SDL writes into the element's own style */
     canvas:global(.placed) { width: var(--width) !important; height: var(--height) !important; }
     .wait { grid-area: 1 / 1; display: grid; justify-items: center; gap: 14px; z-index: 1; padding: 20px; text-align: center; }

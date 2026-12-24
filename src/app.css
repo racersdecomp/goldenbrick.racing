@@ -33,6 +33,9 @@ h1 { margin: 0; }
 a { color: var(--gold); }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
+/* While a game runs no finger scrolls, zooms or selects anything */
+body:has(.game:not(.idle)) { overflow: hidden; overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+
 footer {
     max-width: 640px;
     margin-top: 14px;

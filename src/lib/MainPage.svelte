@@ -1,14 +1,16 @@
 <script>
     import { onMount } from 'svelte';
     import { game } from '../stores.js';
-    import { launch, whyNot } from '../core/launch.js';
+    import { firstDownload, launch, whyNot } from '../core/launch.js';
     import { navigateTo } from '../core/navigation.js';
     import { overview } from '../saves/overview.js';
     import Button from './Button.svelte';
 
     let problem = $state('');
     let classic = $state(null); // the save that Classic plays
+    let download = $state(0); // bytes
     onMount(async () => { problem = await whyNot(); });
+    onMount(async () => { download = await firstDownload().catch(() => 0); });
     onMount(async () => {
         const { slots, classicSlot } = await overview();
         if (slots.some((s) => s.bytes)) classic = slots[classicSlot - 1];
@@ -27,6 +29,7 @@
     <Button label="Run Classic" disabled={!!problem} onclick={() => launch('classic')} />
     <Button label="Run Plus" color="red" disabled={!!problem} onclick={() => launch('plus')} />
 </div>
+{#if download && !problem}<p class="classic">The first start downloads {Math.round(download / 1e6)} MB</p>{/if}
 <div class="pages">
     <Button label="Configuration" color="blue" onclick={() => navigateTo('configure')} />
     <Button label="Read Me" color="green" onclick={() => navigateTo('read-me')} />

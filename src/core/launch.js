@@ -2,11 +2,12 @@
 import { get } from 'svelte/store';
 import { config, game, movie, toast } from '../stores.js';
 import { fitted, plan, saveConfig } from './config.js';
-import { gameList, readGame, readMovie } from './files.js';
+import { gameList, missing, readGame, readMovie } from './files.js';
 import { askForAddress, askNoMore } from './nearby.js';
 import { keep } from '../saves/keeper.js';
 import { alone, Busy } from '../saves/store.js';
 import { programFor, suspends } from './programs.js';
+import { isPhone, touch, watchTouch } from './touch.js';
 
 const query = new URLSearchParams(location.search);
 // Tests only: ?args=/a,b and ?env=NAME=value. Not on the real site, where a link could send a player to somebody's room service.
@@ -29,7 +30,10 @@ function crash(error) {
 const loading = (text, progress = null) => game.set({ state: 'loading', text, progress });
 
 export async function whyNot() {
-    if (!navigator.gpu) return 'This browser has no WebGPU, which the game draws with. Current Chrome and Edge have it.';
+    if (!navigator.gpu) {
+        const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); // an iPad says it is a Mac
+        return 'This browser has no WebGPU, which the game draws with. ' + (apple ? 'iPhones and iPads have it from iOS 26 on.' : 'Current Chrome and Edge have it.');
+    }
     try {
         if (await navigator.gpu.requestAdapter()) return '';
     } catch {
@@ -40,6 +44,13 @@ export async function whyNot() {
 
 // The boot videos, in their order: while one plays, the next is fetched.
 const BOOT = ['lego splash.mpg', 'atd splash.mpg', 'lr2 splash.mpg'];
+// What the first start downloads, in bytes; 0: it has been here
+export async function firstDownload() {
+    const list = await gameList(), parts = await missing(list);
+    const films = get(config).skipMovies || !parts.length ? [] : list.movies.filter((m) => BOOT.includes(base(m.path)));
+    return [...parts, ...films].reduce((sum, p) => sum + p.packed, 0);
+}
+
 const base = (path) => path.slice(path.lastIndexOf('/') + 1).toLowerCase();
 
 function movies(Module, list, put) {
@@ -77,6 +88,12 @@ function movies(Module, list, put) {
 // SDL takes the picture's size from the page's styles if there are any, else from the command line: so the styles that fit a picture of
 // its own size into the window come after it was made.
 function placeCanvas(canvas, how) {
+    // the picture's place depends on whether there are controls below it, which SDL is told as a new size of the window
+    let shown = null;
+    touch.subscribe((t) => {
+        if (shown !== null && t.shown !== shown) requestAnimationFrame(() => dispatchEvent(new Event('resize')));
+        shown = t.shown;
+    });
     if (how === 'window') return canvas.classList.add('window');
     const place = () => {
         const { width, height } = how === 'stretch' ? { width: innerWidth, height: innerHeight } : fitted(how);
@@ -94,8 +111,10 @@ function placeCanvas(canvas, how) {
 }
 
 async function fullscreen() {
+    const page = document.documentElement;
     try {
-        await document.documentElement.requestFullscreen();
+        await (page.requestFullscreen ?? page.webkitRequestFullscreen).call(page); // an iPhone has neither
+        if (isPhone()) screen.orientation?.lock?.('landscape').catch(() => {}); // Android; elsewhere the player turns it
         await navigator.keyboard?.lock?.(['Escape']); // where it can be had, Esc is the game's; held down it still leaves full screen
     } catch {
         // refused: a window then
@@ -115,7 +134,7 @@ export async function launch(version) {
     loading('Starting');
     saveConfig({ version });
     const settings = get(config);
-    if (settings.fullscreen) fullscreen(); // now: it has to follow from the player's click
+    if (settings.fullscreen || isPhone()) fullscreen(); // now: it has to follow from the player's click
     navigator.storage?.persist?.();
 
     // Both versions write the same saves: one game at a time. The second lock says which it is.
@@ -141,6 +160,7 @@ export async function launch(version) {
         onAbort: crash,
         askForAddress,
         askNoMore,
+        touch: watchTouch(),
         // The game's static constructors read its files: they must be there before the program starts.
         preRun: [() => {
             Module.addRunDependency('game');
