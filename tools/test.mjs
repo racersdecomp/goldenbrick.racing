@@ -1,7 +1,7 @@
 // `node site.mjs test`: dist/ and game/ in headless Chrome, with the site and the room service in Cloudflare's local runtime.
 // The game itself is compared with the native build elsewhere: racers2-plus's tools/web_replay.py --site.
 import { spawn } from 'node:child_process';
-import { appendFileSync, copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createSocket } from 'node:dgram';
 import { createServer } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
@@ -191,6 +191,22 @@ const tests = {
             const kept = (key) => b.eval(`!Module.canvas.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', code: '${key}', bubbles: true, cancelable: true }))`);
             expect(await kept('F10') && !(await kept('F11')), `${version} keeps F11 from the browser`);
         }
+    },
+
+    // the player's own disc image instead of the download: LR2_DISC, else ../iso/. Nothing of the game is asked of the site.
+    async disc(b, { home }) {
+        const image = process.env.LR2_DISC ?? path.join(site, '../iso/LEGO Racers 2.iso');
+        if (!existsSync(image)) return console.log('  no disc image here (LR2_DISC): not tried');
+        await b.open(home);
+        await b.until(`document.body.textContent.includes('The first start downloads')`, 10);
+        const { result: { root } } = await b.send('DOM.getDocument');
+        const { result: { nodeId } } = await b.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#disc' });
+        await b.send('DOM.setFileInputFiles', { nodeId, files: [image] });
+        await b.until(`document.body.textContent.includes('Your disc’s files are in')`, 90);
+        await b.open(home + '?' + SHORT);
+        await b.click('Run Classic');
+        await b.said('the game ended');
+        expect(!data(b).length, `asked for ${data(b)}`);
     },
 
     // without JSPI

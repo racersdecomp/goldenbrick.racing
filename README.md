@@ -156,6 +156,10 @@ site are offered the other one as an update.
 ## How it works
 
 - **`worker/index.js`** gives out the game files from R2 (`/data/`) and the settings that may change (`/config.json`). Everything else is static.
+- **The player's own disc** (`src/core/disc.js`, `cabinet.js`): instead of the download, the front page takes an image of the PC game's disc (.iso, .bin, .img,
+  .mdf, .nrg; loose files or InstallShield archives) and reads it in the browser; nothing of it is sent. The files are cut into parts as `pack` cuts them, so
+  the same files give the same names and nothing else changes. A disc that differs gets a list of its own (`/data/own.json`, in the browser only).
+  `node site.mjs test disc` tries it with `LR2_DISC`, else `../iso/LEGO Racers 2.iso`.
 - **Game files** (`tools/pack.mjs`, `src/core/files.js`): one stream of all files but the movies, cut into parts of 32 MB, so that a broken download goes on
   where it was. Parts are named after the SHA-256 of their contents, which the page checks, and kept in the browser's cache storage.
 - **Movies** come when the game opens them (`Module.bringMovie`, [WEB.md](https://github.com/racersdecomp/racers2-plus/blob/main/WEB.md)); while one of the three at the start plays, the next is fetched.

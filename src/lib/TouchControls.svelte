@@ -83,7 +83,7 @@
         letGo();
     });
 
-    const fullscreen = () => (document.documentElement.requestFullscreen ?? document.documentElement.webkitRequestFullscreen)?.call(document.documentElement);
+    const fullscreen = () => (document.documentElement.requestFullscreen ?? document.documentElement.webkitRequestFullscreen)?.call(document.documentElement)?.catch(() => {}); // refused: a window then
     onMount(() => {
         const look = () => (full = !!(document.fullscreenElement ?? document.webkitFullscreenElement));
         look();
