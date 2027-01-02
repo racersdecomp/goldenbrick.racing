@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# wrangler's local runtime keeps its state under the home folder; not in the machine's own
+# npm's downloads in the folder Forge keeps between builds; no usage reports from wrangler
 if [ -n "${FORGE_CACHE:-}" ]; then export npm_config_cache="$FORGE_CACHE/npm"; fi
 export WRANGLER_SEND_METRICS=false
 
