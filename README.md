@@ -153,6 +153,17 @@ site are offered the other one as an update.
 - In racers2-plus, with `local` running: `python3 tools/web_replay.py race --plus --site plus --port 8788` (and `--site classic --native-of ../racers2-portable`): the site's game against the
   native Linux build, every frame.
 
+## Checked on each push
+
+No GitHub Actions. `bash scripts/ci.sh` runs on our own machines as a Forge build: `npm ci`, then `test saves` and `test bucket` above, which need
+nothing but this checkout (Node.js 22.12 or newer, Python 3) and cannot reach Cloudflare. It builds and deploys nothing. The browser tests need both
+web builds and the game's files, so they stay by hand. Set up once on the Forge server (the project's name there may differ):
+
+```
+forge project add-build goldenbrick linux 'bash scripts/ci.sh' --require linux
+forge project build-on-push goldenbrick on
+```
+
 ## How it works
 
 - **`worker/index.js`** gives out the game files from R2 (`/data/`) and the settings that may change (`/config.json`). Everything else is static.
